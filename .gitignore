@@ -5,3 +5,4 @@ dist/
 *.blend1
 tools/out/
 .DS_Store
+.plans/*.png
