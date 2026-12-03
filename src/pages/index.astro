@@ -78,7 +78,7 @@ const metric = (s: string) => {
     <h2 id="end-title">Thanks for riding with me.</h2>
     <p class="end-body">{profile.pitch} {profile.seeking}</p>
     <ul class="end-links">
-      {profile.email && <li><a href={`mailto:${profile.email}`}>Email</a></li>}
+      {profile.email && <li><a href={`mailto:${profile.email}`}>{profile.email}</a></li>}
       <li><a href={profile.linkedin} rel="me">LinkedIn</a></li>
       <li><a href={profile.github} rel="me">GitHub</a></li>
       {profile.resume && <li><a href={profile.resume}>Résumé</a></li>}

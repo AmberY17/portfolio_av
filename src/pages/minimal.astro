@@ -1,6 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
-import { profile, rides, skills } from '../content/site';
+import { profile, rides, skillGroups } from '../content/site';
 const latestFirst = [...rides].reverse();
 ---
 <Base title={`${profile.name}: ${profile.role} (minimal)`} bodyClass="bg-cream text-ink antialiased">
@@ -9,9 +9,10 @@ const latestFirst = [...rides].reverse();
       <p class="font-mono text-xs uppercase tracking-[0.2em] text-umber">{profile.school} · {profile.grad}</p>
       <h1 class="mt-4 text-4xl font-semibold tracking-tight text-navy sm:text-5xl">{profile.name}</h1>
       <p class="mt-4 text-lg leading-relaxed text-ink/85">{profile.pitch} {profile.seeking}</p>
+      <p class="mt-3 text-sm text-ink/70">Relevant coursework: {profile.coursework}</p>
       <ul class="mt-8 flex flex-wrap gap-3 text-sm font-medium">
         {profile.email && (
-          <li><a class="link-pill" href={`mailto:${profile.email}`}>Email</a></li>
+          <li><a class="link-pill" href={`mailto:${profile.email}`}>{profile.email}</a></li>
         )}
         <li><a class="link-pill" href={profile.linkedin} rel="me">LinkedIn</a></li>
         <li><a class="link-pill" href={profile.github} rel="me">GitHub</a></li>
@@ -42,9 +43,14 @@ const latestFirst = [...rides].reverse();
 
     <section class="mt-20" aria-labelledby="skills">
       <h2 id="skills" class="font-mono text-xs uppercase tracking-[0.2em] text-umber">Skills</h2>
-      <ul class="mt-6 flex flex-wrap gap-2 text-sm">
-        {skills.map((s) => <li class="rounded-full border border-umber/25 px-3 py-1">{s}</li>)}
-      </ul>
+      <dl class="mt-6 space-y-4">
+        {skillGroups.map((g) => (
+          <div class="grid gap-2 sm:grid-cols-[9rem_1fr] sm:gap-6">
+            <dt class="font-mono text-xs leading-7 text-umber">{g.label}</dt>
+            <dd><ul class="flex flex-wrap gap-2 text-sm">{g.items.map((s) => <li class="rounded-full border border-umber/25 px-3 py-1">{s}</li>)}</ul></dd>
+          </div>
+        ))}
+      </dl>
     </section>
 
     <footer class="mt-24 border-t border-umber/20 pt-6 text-sm text-ink/60">

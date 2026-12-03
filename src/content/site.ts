@@ -9,17 +9,16 @@ export const profile = {
   grad: 'May 2027',
   pitch: 'I build the interfaces between people and autonomous machines.',
   seeking: 'Looking for new grad software engineering roles in physical AI and autonomous vehicles.',
-  // TODO(Amber): confirm the personal address to show. Hidden while null.
-  email: null as string | null,
+  email: 'amber.yang@uwaterloo.ca' as string | null,
   linkedin: 'https://www.linkedin.com/in/amberyang17',
   github: 'https://github.com/AmberY17',
-  // TODO(Amber): add the PDF to /public and set this to '/amber-yang-resume.pdf'.
-  resume: null as string | null,
+  resume: '/amber-yang-resume.pdf' as string | null,
+  coursework: 'Autonomous Vehicles, Software Design and Architectures, Machine Learning',
 };
 
 export const intro = {
   greeting: 'Hi, my name is Amber.',
-  body: 'Computer engineering student at the University of Waterloo, graduating May 2027. I build the interfaces between people and autonomous machines.',
+  body: 'Computer engineering student at the University of Waterloo, graduating May 2027, with coursework in autonomous vehicles. I build the interfaces between people and autonomous machines.',
   cta: "Let's start the ride.",
 };
 
@@ -68,9 +67,9 @@ export const rides: Ride[] = [
     dates: 'May – Aug 2023',
     headline: 'Booking a service, end to end',
     points: [
-      '5 pages in an end-to-end service booking flow',
-      '30+ React components',
-      '10+ Node.js endpoints',
+      '5 pages in an end-to-end vehicle service booking flow',
+      '30+ React components, including a drag-and-drop calendar',
+      '10+ Node.js REST endpoints',
     ],
     stop: 'Ford',
     seat: 'Facing backward',
@@ -86,9 +85,9 @@ export const rides: Ride[] = [
     dates: 'Jan – Apr 2024',
     headline: 'Shipping without regressions',
     points: [
-      '400+ tests, with zero regressions',
-      '90% test coverage',
-      '40+ components from a dashboard refactor',
+      '400+ end-to-end and unit tests, zero regressions',
+      '90% test coverage across user flows',
+      '40+ reusable components from a legacy site, 20% smaller codebase',
     ],
     stop: 'Arctic Wolf',
     seat: 'Reclined under a glass roof',
@@ -104,9 +103,9 @@ export const rides: Ride[] = [
     dates: 'Jan – Apr 2025',
     headline: 'A new web extension',
     points: [
-      '12+ components in a new web extension',
-      '75% less navigation friction',
-      '180,000+ corporate clients',
+      '75% less navigation friction for 180,000+ corporate clients',
+      '12+ components and 5+ APIs in a brand-new web extension',
+      '100% visual and behavioural accuracy across 3 platforms',
     ],
     stop: '1Password',
     seat: 'Back row, facing seats',
@@ -122,9 +121,9 @@ export const rides: Ride[] = [
     dates: 'Jan – Apr 2026',
     headline: 'Smarter autocomplete',
     points: [
-      '60% less manual entry with smart autocomplete',
-      '5x faster icon loading',
-      'Intern Striver award',
+      '60% less manual data entry, with keyboard-accessible smart autocomplete',
+      '5x faster icon loading, from ~500 ms to ~100 ms',
+      'Intern Striver award: one intern in a cohort of 20',
     ],
     stop: '1Password II',
     seat: 'Side-facing lounge',
@@ -140,9 +139,9 @@ export const rides: Ride[] = [
     dates: 'Sep – Dec 2026',
     headline: 'One design system, seven products',
     points: [
-      '7 products on the first shared design system',
+      '7 products moved onto the first design system',
       '53K+ one-off style values reduced to 0',
-      'Secure sign-in for an LLM browser agent',
+      '100% pass rate for secure sign-in in an LLM browser agent',
     ],
     stop: 'Lindy',
     seat: 'Front row, facing forward',
@@ -153,5 +152,11 @@ export const rides: Ride[] = [
   },
 ];
 
-// TODO(Amber): replace with the skills section of the résumé.
-export const skills = ['TypeScript', 'JavaScript', 'React', 'Node.js', 'HTML & CSS', 'Testing', 'Design systems', 'Browser extensions'];
+// From the résumé (Technical Skills).
+export const skillGroups: { label: string; items: string[] }[] = [
+  { label: 'Languages', items: ['TypeScript', 'JavaScript', 'Python', 'C++', 'C', 'Java', 'Rust', 'SQL'] },
+  { label: 'Frameworks', items: ['React', 'Next.js', 'Node.js', 'Redux Toolkit', 'GraphQL', 'MobX', 'Tailwind'] },
+  { label: 'Tools', items: ['GitHub Actions', 'Docker', 'AWS', 'Temporal', 'Sentry', 'Datadog', 'PostHog', 'PostgreSQL', 'MongoDB', 'Redis'] },
+  { label: 'Testing', items: ['Cypress', 'Playwright', 'Jest', 'Vitest', 'React Testing Library', 'Storybook'] },
+];
+export const skills = skillGroups.flatMap((g) => g.items);
