@@ -1,0 +1,506 @@
+// The tour engine: scroll → story beats, blink between rides, camera, HTML on 3D surfaces.
+import * as THREE from 'three';
+import { Sky, localHour } from './sky';
+import { World } from './world';
+import { LandingCar } from './car';
+import { RIDES, type Ctx, type UI } from './rides';
+import { loadPod, type Cabin, type Quad } from './cabins';
+import { rides as content } from '../content/site';
+import { easeInOut, easeOut, range, clamp, lerp, damp, prefersReducedMotion, isTouch } from './util';
+
+const LAND = 100; // vh: landing section (fly-in from the side view into the POV)
+const END = 130;  // vh after the last ride (getting out + the end card)
+const DEG = Math.PI / 180;
+
+interface Runtime { i: number; world: World; cabin: Cabin; ctx: Ctx; tick: (dt: number, c: Ctx) => void; banner?: Quad }
+
+const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
+
+export function boot() {
+  const t = new Tour();
+  t.start().catch((err) => {
+    console.error(err);
+    location.replace('/minimal?from=tour');
+  });
+}
+
+class Tour {
+  renderer!: THREE.WebGLRenderer;
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(62, 1, 0.06, 2400);
+  vehicle = new THREE.Group();
+  sky!: Sky;
+  car = new LandingCar();
+  rt: Runtime | null = null;
+  pod: Promise<Cabin> | null = null;
+  private last = performance.now();
+  reduced = prefersReducedMotion();
+  touch = isTouch();
+
+  starts: number[] = [];
+  endStart = 0;
+  total = 0;
+  vhPx = 800;
+  lastW = 0;
+
+  cur = -1;
+  building = false;
+  blink = { phase: 'idle' as 'idle' | 'close' | 'swap' | 'hold' | 'open', t: 0 };
+  landingT = 0;
+  landingFast = false;
+  ySm = 0;
+  yPrev = 0;
+  headPitch = 0;
+  headZ = 0;
+  povFov = 62;
+  landFov = 30;
+  orbOn = false;
+  landBlink = 0;
+  statusText = '';
+
+  el = {
+    screens: [] as HTMLElement[], status: $('#status'), statusTxt: $('#status .txt'), banner: $('#banner'),
+    hero: $('#hero'), route: [] as HTMLButtonElement[], fill: $('.route-fill'), skip: $('#skip'), hint: $('#hint'),
+    captions: $('#captions'), sr: $('#sr'), lids: $('#lids'), lidT: $('.lid--top'), lidB: $('.lid--bot'),
+    veil: $('#veil'), veilBar: $('.veil-bar span'), end: $('#end'), again: $('#again'), track: $('#track'),
+  };
+
+  ui: UI = {
+    status: (text, tone = 'calm') => {
+      if (text === this.statusText) return;
+      this.statusText = text;
+      this.el.statusTxt.textContent = text;
+      this.el.status.dataset.tone = tone;
+    },
+    caption: (text, who = 'car') => {
+      const cap = document.createElement('p');
+      cap.className = 'cap';
+      const label = { you: 'You', car: 'Car', sr: 'Screen reader' }[who];
+      cap.innerHTML = `<b>${label}</b>`;
+      cap.append(text);
+      const box = this.el.captions;
+      while (box.children.length > 1) box.firstElementChild!.remove();
+      box.append(cap);
+      setTimeout(() => cap.classList.add('out'), 3400);
+      setTimeout(() => cap.remove(), 3700);
+    },
+    announce: (text) => {
+      this.el.sr.textContent = '';
+      requestAnimationFrame(() => (this.el.sr.textContent = text));
+    },
+    orb: (on) => (this.orbOn = on),
+    haptic: () => { try { navigator.vibrate?.([25, 60, 25]); } catch { /* not allowed */ } },
+  };
+
+  async start() {
+    const canvas = $<HTMLCanvasElement>('#gl');
+    if (!canvas.getContext('webgl2')) throw new Error('WebGL2 unavailable');
+    this.el.screens = [...document.querySelectorAll<HTMLElement>('.screen')];
+    this.el.route = [...document.querySelectorAll<HTMLButtonElement>('.route button')];
+
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.touch, powerPreference: 'high-performance' }));
+    r.setPixelRatio(Math.min(devicePixelRatio, this.touch ? 1.5 : 1.75));
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+
+    this.sky = new Sky(this.scene, this.touch ? 1024 : 2048);
+    this.sky.set(localHour(), r);
+    this.el.hero.classList.toggle('night', this.sky.state.night > 0.5);
+    this.environment();
+    this.scene.add(this.vehicle);
+    this.vehicle.add(this.camera);
+    this.vehicle.add(this.car.group);
+
+    this.resize(true);
+    addEventListener('resize', () => this.resize(false));
+    this.progress(0.3);
+    this.pod = loadPod();
+    await this.build(0);
+    this.progress(1);
+    this.wire();
+    this.ySm = this.yPrev = this.scrollVh();
+    r.setAnimationLoop(() => this.frame());
+    setTimeout(() => this.el.veil.classList.add('gone'), 150);
+    if (this.reduced) this.landingT = this.car.duration;
+    const lt = new URLSearchParams(location.search).get('lt'); // debug: start the landing at this time
+    if (lt) { this.landingT = Number(lt); this.car.set(this.landingT); }
+  }
+
+  private progress(v: number) { this.el.veilBar.style.transform = `scaleX(${v})`; }
+
+  private environment() {
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    const envScene = new THREE.Scene();
+    envScene.add(new THREE.Mesh(this.sky.dome.geometry, this.sky.dome.material));
+    this.scene.environment = pm.fromScene(envScene, 0.02, 0.1, 2000).texture;
+    this.scene.environmentIntensity = 0.6;
+    pm.dispose();
+  }
+
+  private wire() {
+    this.el.skip.addEventListener('click', () => {
+      this.landingFast = true;
+      scrollTo({ top: (LAND * this.vhPx) / 100, behavior: 'instant' as ScrollBehavior });
+    });
+    this.el.route.forEach((b, i) => b.addEventListener('click', () => {
+      scrollTo({ top: ((this.starts[i] + (i === 0 ? 2 : 1)) * this.vhPx) / 100, behavior: 'instant' as ScrollBehavior });
+    }));
+    this.el.again.addEventListener('click', () => {
+      this.landingT = 0; this.landingFast = false;
+      scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.renderer.setAnimationLoop(null);
+      else { this.last = performance.now(); this.renderer.setAnimationLoop(() => this.frame()); }
+    });
+  }
+
+  // ---------------------------------------------------------------- layout
+  private resize(force: boolean) {
+    const w = innerWidth, h = innerHeight;
+    const aspect = w / h;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = aspect;
+    this.povFov = aspect >= 1 ? 62 : clamp((2 * Math.atan(Math.tan(31 * DEG) / aspect)) / DEG, 62, 92);
+    this.landFov = aspect >= 1 ? 30 : 48;
+    this.camera.updateProjectionMatrix();
+    // ignore mobile URL-bar height jitter
+    if (force || w !== this.lastW || Math.abs(h - this.vhPx) / this.vhPx > 0.25) {
+      this.lastW = w;
+      this.vhPx = h;
+      let y = LAND;
+      this.starts = RIDES.map((d) => { const s = y; y += d.vh; return s; });
+      this.endStart = y;
+      this.total = y + END;
+      this.el.track.style.height = `${(this.total * this.vhPx) / 100}px`;
+    }
+    const compact = aspect < 0.85;
+    this.el.screens.forEach((s) => s.classList.toggle('compact', compact));
+  }
+
+  private scrollVh() { return (scrollY / this.vhPx) * 100; }
+  private rideAt(y: number) {
+    let i = 0;
+    for (let k = 1; k < this.starts.length; k++) if (y >= this.starts[k]) i = k;
+    return i;
+  }
+
+  // ---------------------------------------------------------------- rides
+  private async build(i: number) {
+    if (this.rt) {
+      this.scene.remove(this.rt.world.root);
+      this.rt.world.dispose();
+      this.vehicle.remove(this.rt.cabin.group);
+    }
+    const def = RIDES[i];
+    const world = new World(def.scene);
+    const cabin = i === 0 ? await this.pod! : await def.cabin();
+    this.vehicle.add(cabin.group);
+    this.scene.add(world.root);
+    const ctx: Ctx = { world, drive: world.drive, cabin, ui: this.ui, p: 0, t: 0 };
+    this.statusText = '';
+    this.ui.status(`Heading to ${content[i].stop}`, 'calm');
+    const tick = def.start(ctx);
+    world.prime(world.drive.s);
+    this.rt = { i, world, cabin, ctx, tick };
+    this.cur = i;
+    this.car.group.visible = i === 0;
+    if (i === 0 && this.landingT >= this.car.duration) this.car.set(this.car.duration);
+    // screens: only this ride's, sized to the object's aspect
+    this.el.screens.forEach((s, k) => {
+      s.style.visibility = 'hidden';
+      if (k !== i) return;
+      const [tl, tr, , bl] = cabin.screen;
+      s.style.height = `${1440 / (tl.distanceTo(tr) / tl.distanceTo(bl))}px`;
+      s.dataset.page = '0';
+    });
+    this.el.status.classList.toggle('large', i === 4);
+    if (def.scene.bannerAt) this.rt.banner = this.makeBanner(world, def.scene.bannerAt);
+    this.el.route.forEach((b, k) => {
+      b.toggleAttribute('aria-current', false);
+      if (k === i) b.setAttribute('aria-current', 'step');
+      b.classList.toggle('done', k < i);
+    });
+  }
+
+  private makeBanner(world: World, s: number): Quad {
+    const W = 9, H = 3;
+    const center = world.path.at(s + 2, 11);
+    const look = world.path.at(s - 3.6, 1.8);
+    const g = new THREE.Group();
+    g.position.set(center.x, 4.6, center.z);
+    g.lookAt(look.x, 2.5, look.z);
+    const post = new THREE.MeshStandardMaterial({ color: '#2f3a40', roughness: 0.6 });
+    for (const x of [-3, 3]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.25, 4.6, 0.25), post);
+      p.position.set(x, -2.3, -0.2); p.castShadow = true; g.add(p);
+    }
+    const board = new THREE.Mesh(new THREE.BoxGeometry(W + 0.3, H + 0.3, 0.2), post);
+    board.position.z = -0.12; board.castShadow = true;
+    g.add(board);
+    world.root.add(g);
+    g.updateMatrixWorld(true);
+    return [[-W / 2, H / 2], [W / 2, H / 2], [W / 2, -H / 2], [-W / 2, -H / 2]].map(([x, y]) => new THREE.Vector3(x, y, 0).applyMatrix4(g.matrixWorld)) as Quad;
+  }
+
+  // ---------------------------------------------------------------- blink
+  private lids(v: number) {
+    if (this.reduced) {
+      this.el.lids.style.background = `rgba(5,8,10,${v})`;
+      return;
+    }
+    this.el.lidT.style.transform = `translateY(${-101 + 101 * v}%)`;
+    this.el.lidB.style.transform = `translateY(${101 - 101 * v}%)`;
+  }
+
+  private updateBlink(dt: number) {
+    const b = this.blink;
+    if (b.phase === 'close') {
+      b.t = Math.min(1, b.t + dt / 0.24);
+      this.lids(easeInOut(b.t));
+      if (b.t >= 1) {
+        b.phase = 'swap';
+        this.building = true;
+        this.build(this.rideAt(this.scrollVh())).then(() => {
+          this.building = false;
+          this.ySm = this.scrollVh();
+          b.phase = 'hold'; b.t = 0;
+        });
+      }
+    } else if (b.phase === 'hold') {
+      b.t += dt / 0.12;
+      if (b.t >= 1) { b.phase = 'open'; b.t = 0; }
+    } else if (b.phase === 'open') {
+      b.t = Math.min(1, b.t + dt / 0.42);
+      this.lids(1 - easeOut(b.t));
+      if (b.t >= 1) b.phase = 'idle';
+    }
+  }
+
+  // ---------------------------------------------------------------- per frame
+  private tmpV = new THREE.Vector3();
+  private tmpQ = new THREE.Quaternion();
+
+  private frame() {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this.last) / 1000);
+    this.last = now;
+    const y = this.scrollVh();
+    const vel = (y - this.yPrev) / Math.max(dt, 1e-3);
+    this.yPrev = y;
+    this.ySm = Math.abs(y - this.ySm) > 150 ? y : damp(this.ySm, y, 10, dt);
+    const timeScale = 1 + clamp(Math.abs(vel) / 90, 0, 2.5); // scrolling pushes time forward
+
+    const target = this.rideAt(y);
+    if (target !== this.cur && this.blink.phase === 'idle' && !this.building) { this.blink.phase = 'close'; this.blink.t = 0; }
+    this.updateBlink(dt);
+    if (this.blink.phase === 'idle') this.lids(this.landBlink);
+    const rt = this.rt;
+    if (!rt) return;
+    const i = rt.i;
+    const def = RIDES[i];
+    const p = clamp((this.ySm - this.starts[i]) / def.vh, 0, 1);
+    rt.ctx.p = p;
+    rt.ctx.t += dt;
+
+    // landing sequence (plays on its own; scrolling fast-forwards it)
+    let land = 1;
+    if (i === 0) {
+      if (this.landingT < this.car.duration) {
+        this.landingT = Math.min(this.car.duration, this.landingT + dt * (this.landingFast || y > 2 ? 7 : 1));
+        this.car.set(this.landingT);
+      }
+      land = range(this.ySm, 0, LAND);
+    }
+
+    const sdt = dt * timeScale;
+    rt.tick(sdt, rt.ctx);
+    const drive = rt.world.drive;
+    drive.update(sdt);
+    rt.world.update(sdt, this.sky.state.night);
+    rt.cabin.update?.(sdt, drive, rt.ctx.t);
+    const pose = rt.world.path.at(drive.s, drive.d);
+    this.vehicle.position.set(pose.x, 0, pose.z);
+    this.vehicle.rotation.y = pose.h + drive.yaw();
+    if (i === 0) this.car.spin(drive.s);
+
+    const zoom = this.placeCamera(rt, p, land, dt, y);
+    this.scene.updateMatrixWorld();
+    this.sky.follow(this.camera.getWorldPosition(this.tmpV), this.vehicle.position);
+
+    // cabin glow: strips brighter at night, voice orb pulses while listening
+    const night = this.sky.state.night;
+    rt.cabin.glows.forEach((m, k) => {
+      const base = 0.45 + night * 0.9;
+      const pulse = k === 1 && this.orbOn ? 1 + Math.sin(rt.ctx.t * 9) * 0.6 : 1;
+      m.color.setRGB(1 * base * pulse, 0.7 * base * pulse, 0.36 * base * pulse);
+    });
+
+    this.dom(rt, p, zoom, land, y);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private look(p: number) {
+    const ks = RIDES[this.cur].looks;
+    if (!ks?.length) return { yaw: 0, pitch: 0 };
+    if (p <= ks[0].p) return { yaw: ks[0].yaw, pitch: ks[0].pitch ?? 0 };
+    for (let k = 0; k < ks.length - 1; k++) {
+      const a = ks[k], b = ks[k + 1];
+      if (p <= b.p) {
+        const t = easeInOut(range(p, a.p, b.p));
+        return { yaw: lerp(a.yaw, b.yaw, t), pitch: lerp(a.pitch ?? 0, b.pitch ?? 0, t) };
+      }
+    }
+    const l = ks[ks.length - 1];
+    return { yaw: l.yaw, pitch: l.pitch ?? 0 };
+  }
+
+  private zoomAt(p: number) {
+    let z = 0, page = RIDES[this.cur].zooms[0]?.page ?? 0;
+    for (const zm of RIDES[this.cur].zooms) {
+      if (p >= zm.a) page = zm.page ?? page;
+      const v = p < zm.a ? 0 : p < zm.b ? easeInOut(range(p, zm.a, zm.b)) : p < zm.c ? 1 : 1 - easeInOut(range(p, zm.c, zm.d));
+      z = Math.max(z, v);
+    }
+    return { z, page };
+  }
+
+  /** Camera pose that frames a quad (in vehicle space). */
+  private fit(q: Quad, fill = 0.88) {
+    const [tl, tr, br, bl] = q;
+    const c = tl.clone().add(tr).add(br).add(bl).multiplyScalar(0.25);
+    const u = tr.clone().sub(tl), v = tl.clone().sub(bl);
+    const w = u.length(), h = v.length();
+    u.normalize(); v.normalize();
+    const n = new THREE.Vector3().crossVectors(u, v).normalize();
+    const tanV = Math.tan((this.povFov * DEG) / 2);
+    const dist = Math.max(h / 2 / tanV, w / 2 / (tanV * this.camera.aspect)) / fill;
+    const pos = c.addScaledVector(n, dist);
+    const m = new THREE.Matrix4().makeBasis(u, new THREE.Vector3().crossVectors(n, u), n);
+    return { pos, q: new THREE.Quaternion().setFromRotationMatrix(m) };
+  }
+
+  private placeCamera(rt: Runtime, p: number, land: number, dt: number, y: number) {
+    const cab = rt.cabin, drive = rt.world.drive, cam = this.camera;
+    const L = this.look(p);
+    this.headPitch = damp(this.headPitch, this.reduced ? 0 : clamp(drive.a * 0.011, -0.1, 0.04), 5, dt);
+    this.headZ = damp(this.headZ, this.reduced ? 0 : clamp(drive.a * 0.006, -0.06, 0.02), 5, dt);
+    const bob = this.reduced ? 0 : Math.sin(rt.ctx.t * 11) * 0.0012 * clamp(drive.v / 9);
+    const pos = cab.eye.clone().add(this.tmpV.set(0, bob, this.headZ));
+    const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(cab.pitch + L.pitch + this.headPitch, cab.yaw + L.yaw, 0, 'YXZ'));
+    let fov = this.povFov;
+
+    const { z, page } = this.zoomAt(p);
+    if (z > 0) {
+      const f = this.fit(cab.screen, this.camera.aspect < 0.85 ? 0.95 : 0.86);
+      pos.lerp(f.pos, z);
+      quat.slerp(f.q, z);
+    }
+
+    // getting out at the end of the last ride
+    if (rt.i === RIDES.length - 1) {
+      const e = easeInOut(range(y, this.starts[rt.i] + RIDES[rt.i].vh * 0.92, this.endStart + 24));
+      if (e > 0) {
+        const out = new THREE.Vector3(2.6, 1.7, -2.2);
+        const m = new THREE.Matrix4().lookAt(out, new THREE.Vector3(0, 1.1, 0.4), new THREE.Vector3(0, 1, 0));
+        pos.lerp(out, e);
+        quat.slerp(this.tmpQ.setFromRotationMatrix(m), e);
+      }
+    }
+
+    let inside = true;
+    if (rt.i === 0 && land < 1) {
+      // dolly toward the driver's window, blink, open our eyes in the driver's seat, turn to face forward
+      const tanV = Math.tan((this.landFov * DEG) / 2);
+      const dist = clamp(Math.max(3.3 / (tanV * cam.aspect), 1.9 / tanV), 8, 12);
+      const P0 = new THREE.Vector3(-dist, 1.35, -0.25);
+      const aim0 = new THREE.Vector3(0, cam.aspect >= 1 ? 1.45 : 1.8, -0.25);
+      const W = new THREE.Vector3(-1.9, cab.eye.y + 0.05, cab.eye.z - 0.2);
+      if (land < 0.64) {
+        const a = easeInOut(range(land, 0, 0.64));
+        const P = P0.clone().lerp(W, a);
+        const aim = aim0.clone().lerp(cab.eye, a);
+        quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(P, aim, new THREE.Vector3(0, 1, 0)));
+        pos.copy(P);
+        inside = false;
+      } else {
+        const left = new THREE.Quaternion().setFromEuler(new THREE.Euler(cab.pitch * 0.5, Math.PI / 2 - 0.25, 0, 'YXZ'));
+        quat.copy(left.slerp(quat, easeInOut(range(land, 0.7, 1))));
+      }
+      fov = lerp(this.landFov, this.povFov, easeInOut(range(land, 0.25, 0.64)));
+      this.landBlink = clamp(1 - Math.abs(land - 0.64) / 0.07);
+    } else this.landBlink = 0;
+    this.car.inside(inside);
+    cab.group.visible = inside;
+    if (rt.i === 0) this.car.group.visible = true;
+
+    cam.position.copy(pos);
+    cam.quaternion.copy(quat);
+    if (Math.abs(cam.fov - fov) > 1e-3) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    this.el.screens[rt.i].dataset.page = String(page);
+    return z;
+  }
+
+  // ---------------------------------------------------------------- DOM
+  private ndc = new THREE.Vector3();
+
+  /** Map an element of size bw×bh onto a 3D quad with a CSS homography. */
+  private project(el: HTMLElement, q: Quad, obj: THREE.Object3D, bw: number, bh: number, show: boolean) {
+    if (!show) { el.style.visibility = 'hidden'; return; }
+    const W = innerWidth, H = innerHeight;
+    const pts: number[] = [];
+    for (const c of q) {
+      const v = this.ndc.copy(c).applyMatrix4(obj.matrixWorld).applyMatrix4(this.camera.matrixWorldInverse);
+      if (v.z > -0.02) { el.style.visibility = 'hidden'; return; }
+      v.applyMatrix4(this.camera.projectionMatrix);
+      pts.push(((v.x + 1) / 2) * W, ((1 - v.y) / 2) * H);
+    }
+    const [x0, y0, x1, y1, x2, y2, x3, y3] = pts;
+    // facing check (screen-space winding)
+    const area = (x1 - x0) * (y3 - y0) - (y1 - y0) * (x3 - x0);
+    if (area <= 0) { el.style.visibility = 'hidden'; return; }
+    // unit square -> quad (Heckbert), corners TL(0,0) TR(1,0) BR(1,1) BL(0,1)
+    const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+    const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+    let a, b, c, d, e, f, g, h;
+    if (Math.abs(dx3) < 1e-6 && Math.abs(dy3) < 1e-6) {
+      a = x1 - x0; b = x2 - x1; c = x0; d = y1 - y0; e = y2 - y1; f = y0; g = 0; h = 0;
+    } else {
+      const den = dx1 * dy2 - dx2 * dy1;
+      g = (dx3 * dy2 - dx2 * dy3) / den;
+      h = (dx1 * dy3 - dx3 * dy1) / den;
+      a = x1 - x0 + g * x1; b = x3 - x0 + h * x3; c = x0;
+      d = y1 - y0 + g * y1; e = y3 - y0 + h * y3; f = y0;
+    }
+    el.style.transform = `matrix3d(${a / bw},${d / bw},0,${g / bw},${b / bh},${e / bh},0,${h / bh},0,0,1,0,${c},${f},0,1)`;
+    el.style.visibility = 'visible';
+  }
+
+  private domState = { hero: -1, skip: '', hint: '', end: false, fill: -1 };
+
+  private dom(rt: Runtime, _p: number, zoom: number, land: number, y: number) {
+    const inside = rt.cabin.group.visible;
+    const scr = this.el.screens[rt.i];
+    this.project(scr, rt.cabin.screen, rt.cabin.group, 1440, parseFloat(scr.style.height) || 960, inside);
+    if (rt.cabin.status) this.project(this.el.status, rt.cabin.status, rt.cabin.group, 1500, 240, inside && zoom < 0.98);
+    else this.el.status.style.visibility = 'hidden';
+    if (rt.banner) {
+      const near = rt.world.drive.s > (RIDES[rt.i].scene.bannerAt ?? 0) - 80;
+      this.project(this.el.banner, rt.banner, rt.world.root, 1800, 600, near && zoom < 0.9);
+    } else this.el.banner.style.visibility = 'hidden';
+
+    const s = this.domState;
+    const hero = rt.i === 0 ? 1 - range(y, 3, 40) : 0;
+    if (Math.abs(hero - s.hero) > 0.005) { s.hero = hero; this.el.hero.style.opacity = String(hero); this.el.hero.style.visibility = hero > 0 ? 'visible' : 'hidden'; }
+    const skip = rt.i === 0 && this.landingT < this.car.duration && y < 2 ? '1' : '0';
+    if (skip !== s.skip) { s.skip = skip; this.el.skip.style.opacity = skip; this.el.skip.style.pointerEvents = skip === '1' ? 'auto' : 'none'; }
+    const hint = rt.i === 0 && this.landingT >= this.car.duration && y < 3 ? '1' : '0';
+    if (hint !== s.hint) { s.hint = hint; this.el.hint.style.opacity = hint; }
+    const end = rt.i === RIDES.length - 1 && y > this.endStart + 8;
+    if (end !== s.end) { s.end = end; this.el.end.classList.toggle('on', end); }
+    const fill = clamp((y - this.starts[0]) / (this.endStart - this.starts[0]));
+    if (Math.abs(fill - s.fill) > 0.002) { s.fill = fill; this.el.fill.style.transform = `scaleX(${fill})`; }
+    void land;
+  }
+}

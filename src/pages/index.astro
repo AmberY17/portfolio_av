@@ -1,0 +1,228 @@
+---
+import Base from '../layouts/Base.astro';
+import { profile, intro, rides } from '../content/site';
+const metric = (s: string) => {
+  const m = s.match(/^([\d.,]+[KkMx%+]*\+?)\s*(.*)$/);
+  return m ? { big: m[1], rest: m[2] } : null;
+};
+---
+<Base bodyClass="tour bg-navy text-cream antialiased">
+  <a href="/minimal" class="skip-link">Skip to the minimal version (no animation)</a>
+
+  <canvas id="gl" aria-hidden="true"></canvas>
+
+  <!-- HTML placed onto 3D surfaces each frame -->
+  <div id="screens" aria-live="off">
+    {rides.map((r, i) => (
+      <article class={`screen screen--${r.object}`} data-ride={i} aria-labelledby={`ride-${i}-title`}>
+        {i === 0 && (
+          <section class="page page--intro" data-page="0">
+            <p class="eyebrow">Ride 0 · Boarding</p>
+            <h2 class="intro-title">{intro.greeting}</h2>
+            <p class="intro-body">{intro.body}</p>
+            <p class="intro-cta"><span class="mic" aria-hidden="true"></span>{intro.cta}</p>
+          </section>
+        )}
+        <section class="page page--ride" data-page={i === 0 ? 1 : 0}>
+          <header class="ride-head">
+            <p class="eyebrow">Ride {i + 1} of {rides.length} · {r.dates}</p>
+            <h2 id={`ride-${i}-title`} class="ride-company">{r.company}</h2>
+            <p class="ride-title">{r.title}</p>
+          </header>
+          <p class="ride-headline">{r.headline}</p>
+          <ul class="ride-points">
+            {r.points.map((p) => {
+              const m = metric(p);
+              return m ? <li><b>{m.big}</b> <span>{m.rest}</span></li> : <li><span>{p}</span></li>;
+            })}
+          </ul>
+        </section>
+      </article>
+    ))}
+    <div class="status" id="status" aria-hidden="true"><span class="dot"></span><span class="txt"></span></div>
+    <div class="banner" id="banner" aria-hidden="true">
+      <p class="b-name">{profile.name}</p>
+      <p class="b-line">{profile.role} · {profile.school.replace('Computer Engineering, ', '')} · {profile.grad}</p>
+      <p class="b-seek">Looking for new grad roles in physical AI and autonomy</p>
+    </div>
+  </div>
+
+  <!-- Landing title -->
+  <header id="hero" class="hero">
+    <p class="hero-eyebrow">{profile.school} · {profile.grad}</p>
+    <h1 class="hero-name">{profile.name}</h1>
+    <p class="hero-line">Software engineer. Making autonomy accessible to anyone.</p>
+  </header>
+
+  <nav id="route" class="route" aria-label="Rides">
+    <ol>
+      {rides.map((r, i) => (
+        <li><button type="button" data-go={i} aria-label={`Ride ${i + 1}: ${r.company}, ${r.dates}`}><span class="stop"></span><span class="lbl">{r.stop}</span></button></li>
+      ))}
+    </ol>
+    <span class="route-line" aria-hidden="true"><span class="route-fill"></span></span>
+  </nav>
+
+  <a class="minimal-link" href="/minimal">Minimal version</a>
+  <button id="skip" class="skip" type="button">Skip intro</button>
+  <p id="hint" class="hint" aria-hidden="true">Scroll to start the ride</p>
+
+  <div id="captions" class="captions" aria-live="polite"></div>
+  <p id="sr" class="sr-only" aria-live="polite"></p>
+
+  <div id="lids" aria-hidden="true"><i class="lid lid--top"></i><i class="lid lid--bot"></i></div>
+  <div id="veil" class="veil"><span class="veil-bar"><span></span></span></div>
+
+  <aside id="end" class="end" aria-labelledby="end-title">
+    <p class="eyebrow">Trip complete · 6 rides</p>
+    <h2 id="end-title">Thanks for riding with me.</h2>
+    <p class="end-body">{profile.pitch} {profile.seeking}</p>
+    <ul class="end-links">
+      {profile.email && <li><a href={`mailto:${profile.email}`}>Email</a></li>}
+      <li><a href={profile.linkedin} rel="me">LinkedIn</a></li>
+      <li><a href={profile.github} rel="me">GitHub</a></li>
+      {profile.resume && <li><a href={profile.resume}>Résumé</a></li>}
+      <li><a href="/minimal">Minimal version</a></li>
+    </ul>
+    <button type="button" id="again" class="again">Ride again</button>
+  </aside>
+
+  <main id="track" aria-label="Scroll to ride"></main>
+
+  <noscript><p class="noscript">This tour needs JavaScript. <a href="/minimal">Open the minimal version</a>.</p></noscript>
+
+  <script>
+    import { boot } from '../tour/main';
+    boot();
+  </script>
+</Base>
+
+<style is:global>
+  .tour { overflow-x: hidden; }
+  #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; display: block; z-index: 0; }
+  #track { position: relative; z-index: 1; pointer-events: none; }
+  .skip-link { position: fixed; left: 1rem; top: 1rem; z-index: 60; padding: .6rem 1rem; border-radius: 999px; background: var(--color-cream); color: var(--color-navy); transform: translateY(-200%); transition: transform 200ms var(--ease-out); }
+  .skip-link:focus { transform: translateY(0); }
+
+  /* ---------- projected screens ---------- */
+  #screens { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+  .screen, .status, .banner { position: absolute; left: 0; top: 0; transform-origin: 0 0; visibility: hidden; backface-visibility: hidden; will-change: transform; }
+  .screen { width: 1440px; height: 960px; padding: 84px 96px; border-radius: 28px; overflow: hidden; font-size: 40px; line-height: 1.3; }
+  .screen .page { display: none; height: 100%; flex-direction: column; }
+  .screen[data-page="0"] .page[data-page="0"], .screen[data-page="1"] .page[data-page="1"] { display: flex; }
+  .eyebrow { font-family: var(--font-mono); font-size: .62em; letter-spacing: .14em; text-transform: uppercase; opacity: .72; }
+  .ride-company { font-size: 2.4em; font-weight: 650; letter-spacing: -.02em; line-height: 1.05; margin-top: .3em; }
+  .ride-title { font-size: .95em; opacity: .8; margin-top: .25em; }
+  .ride-headline { font-size: 1.3em; font-weight: 600; margin-top: 1.1em; }
+  .ride-points { margin-top: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+  .ride-points li { border-radius: 22px; padding: 30px 30px 34px; font-size: .78em; line-height: 1.3; display: flex; flex-direction: column; gap: .2em; }
+  .ride-points b { font-size: 2.3em; line-height: 1; font-weight: 700; letter-spacing: -.02em; }
+
+  /* tablet: flyers */
+  .screen--tablet { background: radial-gradient(120% 90% at 0% 0%, #2c4a5c, #15232d 60%); color: #F6E7D2; }
+  .screen--tablet .ride-points li { background: #F6E7D2; color: #243B4A; position: relative; clip-path: polygon(0 0, calc(100% - 46px) 0, 100% 46px, 100% 100%, 0 100%); }
+  .screen--tablet .ride-points b { color: #E4572E; }
+  .page--intro { justify-content: center; }
+  .intro-title { font-size: 2.6em; font-weight: 650; letter-spacing: -.02em; margin-top: .4em; line-height: 1.05; }
+  .intro-body { font-size: 1.05em; max-width: 26em; margin-top: .8em; opacity: .9; }
+  .intro-cta { margin-top: 1.4em; font-size: 1.1em; font-weight: 600; color: #D9A066; display: flex; align-items: center; gap: .5em; }
+  .mic { width: .9em; height: .9em; border-radius: 50%; background: #E4572E; box-shadow: 0 0 0 .25em rgba(228,87,46,.25); }
+  /* calendar: paper */
+  .screen--calendar { background: #fbf4e7; color: #243B4A; }
+  .screen--calendar .ride-points li { background: #fff; border: 3px solid #e7d9c2; }
+  .screen--calendar .ride-points li:first-child { background: #E4572E; color: #fff; border-color: #E4572E; }
+  /* dashboard */
+  .screen--dashboard { background: #0f1a21; color: #e9efe9; }
+  .screen--dashboard .ride-points { grid-template-columns: repeat(2, 1fr); }
+  .screen--dashboard .ride-points li { background: #17262f; border: 2px solid #2b4250; }
+  .screen--dashboard .ride-points b { color: #7fd6a2; }
+  /* blocks */
+  .screen--blocks { background: #f2e9da; color: #243B4A; }
+  .screen--blocks .ride-points li:nth-child(1) { background: #E4572E; color: #fff; }
+  .screen--blocks .ride-points li:nth-child(2) { background: #D9A066; }
+  .screen--blocks .ride-points li:nth-child(3) { background: #243B4A; color: #F6E7D2; }
+  /* laptop */
+  .screen--laptop { background: #f7f2ea; color: #1a2a35; border-top: 54px solid #e5dccd; }
+  .screen--laptop .ride-points li { background: #fff; box-shadow: 0 8px 0 #e5dccd; }
+  .screen--laptop .ride-points b { color: #243B4A; }
+  /* sketchbook */
+  .screen--sketchbook { background: repeating-linear-gradient(#fbf6ec 0 58px, #e9dfcd 58px 60px); color: #2b2b2b; }
+  .screen--sketchbook .ride-points li { border: 4px dashed #7A4E3A; border-radius: 18px; background: rgba(255,255,255,.5); }
+  .screen--sketchbook .ride-points b { color: #E4572E; }
+
+  /* compact layout on narrow, tall screens: larger type, fewer columns */
+  .screen.compact { font-size: 64px; padding: 70px 80px; }
+  .screen.compact .ride-points { grid-template-columns: 1fr; gap: 18px; }
+  .screen.compact .ride-points li { flex-direction: row; align-items: baseline; gap: .5em; padding: 16px 26px; font-size: .62em; }
+  .screen.compact .ride-points b { font-size: 1.6em; }
+  .screen.compact .ride-headline { display: none; }
+  .screen.compact .intro-body { font-size: .8em; }
+
+  .status { width: 1500px; height: 240px; display: flex; align-items: center; gap: 36px; padding: 0 70px; background: #0b1217; color: #ffd6a0; font-size: 76px; font-weight: 550; letter-spacing: -.01em; border-radius: 26px; }
+  .status .dot { width: 40px; height: 40px; border-radius: 50%; background: #7fd6a2; flex: none; box-shadow: 0 0 30px currentColor; }
+  .status[data-tone="info"] .dot { background: #ffb347; }
+  .status[data-tone="alert"] .dot { background: #ff5a3a; }
+  .status.large { font-size: 104px; color: #fff; }
+  .banner { width: 1800px; height: 600px; background: #E4572E; color: #F6E7D2; padding: 60px 90px; display: flex; flex-direction: column; justify-content: center; }
+  .b-name { font-size: 180px; font-weight: 700; letter-spacing: -.03em; line-height: .95; }
+  .b-line { font-size: 54px; margin-top: 24px; }
+  .b-seek { font-size: 54px; font-weight: 650; color: #243B4A; margin-top: 8px; }
+
+  /* ---------- HUD ---------- */
+  .hero::before { content: ''; position: absolute; inset: -8rem -14rem -7rem -12rem; z-index: -1; background: radial-gradient(closest-side, rgba(246,231,210,.5), rgba(246,231,210,0)); }
+  .hero.night::before { background: radial-gradient(closest-side, rgba(14,24,32,.6), rgba(14,24,32,0)); }
+  .hero { position: fixed; left: clamp(1.25rem, 5vw, 4rem); top: clamp(5rem, 14vh, 9rem); z-index: 5; max-width: 34rem; color: var(--color-navy); pointer-events: none; }
+  .hero-eyebrow { font-family: var(--font-mono); font-size: .75rem; letter-spacing: .18em; text-transform: uppercase; color: var(--color-umber); }
+  .hero-name { font-size: clamp(2.6rem, 7vw, 5.2rem); font-weight: 680; letter-spacing: -.035em; line-height: .95; margin-top: .6rem; }
+  .hero.night { color: var(--color-cream); text-shadow: 0 1px 12px rgba(0,0,0,.35); }
+  .hero.night .hero-eyebrow { color: var(--color-sand); }
+  .hero.night .hero-line { color: #eadfcd; }
+  .hero-line { font-size: clamp(1.05rem, 2vw, 1.35rem); margin-top: .9rem; color: #2f4757; max-width: 24rem; }
+  .route { position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); z-index: 6; padding: .55rem 1rem; border-radius: 999px; background: rgba(22, 34, 43, .62); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .route ol { display: flex; gap: clamp(.4rem, 2vw, 1.4rem); position: relative; z-index: 1; }
+  .route button { display: flex; align-items: center; gap: .45rem; color: rgba(246,231,210,.72); font-size: .78rem; font-weight: 550; padding: .2rem .1rem; transition: color 150ms var(--ease-out); }
+  .route .stop { width: .62rem; height: .62rem; border-radius: 50%; border: 2px solid currentColor; transition: background-color 200ms var(--ease-out), transform 200ms var(--ease-out); }
+  .route button[aria-current="step"] { color: var(--color-cream); }
+  .route button[aria-current="step"] .stop { background: var(--color-ember); border-color: var(--color-ember); transform: scale(1.2); }
+  .route button.done .stop { background: currentColor; }
+  .route-line { position: absolute; left: 1.2rem; right: 1.2rem; bottom: 5px; height: 2px; border-radius: 2px; background: rgba(246,231,210,.16); overflow: hidden; }
+  .route-fill { position: absolute; inset: 0; background: var(--color-sand); transform-origin: 0 50%; transform: scaleX(0); }
+  @media (hover: hover) and (pointer: fine) { .route button:hover { color: var(--color-cream); } }
+  @media (max-width: 720px) { .route .lbl { display: none; } .route button[aria-current="step"] .lbl { display: inline; } }
+  .minimal-link { position: fixed; right: 1rem; top: 1rem; z-index: 6; font-size: .8rem; padding: .5rem .9rem; border-radius: 999px; background: rgba(22,34,43,.62); color: var(--color-cream); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: background-color 150ms var(--ease-out); }
+  @media (hover: hover) and (pointer: fine) { .minimal-link:hover { background: rgba(22,34,43,.85); } }
+  @media (max-width: 720px) { .minimal-link { top: auto; bottom: 1rem; } }
+  .skip, .again { position: fixed; left: 50%; bottom: 2rem; transform: translateX(-50%); z-index: 6; padding: .7rem 1.3rem; border-radius: 999px; background: var(--color-navy); color: var(--color-cream); font-size: .9rem; font-weight: 550; transition: opacity 200ms var(--ease-out), transform 120ms var(--ease-out); }
+  .skip:active { transform: translateX(-50%) scale(.97); }
+  .hint { position: fixed; left: 50%; bottom: 2.2rem; transform: translateX(-50%); z-index: 5; font-size: .85rem; color: var(--color-navy); background: rgba(246,231,210,.85); padding: .5rem 1rem; border-radius: 999px; opacity: 0; transition: opacity 300ms var(--ease-out); pointer-events: none; }
+  .captions { position: fixed; left: 50%; bottom: clamp(4.5rem, 12vh, 7rem); transform: translateX(-50%); z-index: 6; display: flex; flex-direction: column; align-items: center; gap: .4rem; pointer-events: none; width: min(92vw, 40rem); }
+  .cap { background: rgba(14, 22, 28, .78); color: #fff; padding: .55rem 1rem; border-radius: 14px; font-size: clamp(.9rem, 1.6vw, 1.05rem); line-height: 1.35; text-align: center; transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out); }
+  .cap b { color: var(--color-sand); font-weight: 600; margin-right: .35em; }
+  .cap.out { opacity: 0; transform: translateY(6px); }
+  @starting-style { .cap { opacity: 0; transform: translateY(6px); } }
+
+  #lids { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
+  .lid { position: absolute; left: -10%; width: 120%; height: 52%; background: #05080a; will-change: transform; }
+  .lid--top { top: 0; border-radius: 0 0 50% 50% / 0 0 22% 22%; transform: translateY(-101%); }
+  .lid--bot { bottom: 0; border-radius: 50% 50% 0 0 / 22% 22% 0 0; transform: translateY(101%); }
+  .veil { position: fixed; inset: 0; z-index: 30; background: var(--color-cream); display: grid; place-items: center; transition: opacity 500ms var(--ease-out); }
+  .veil.gone { opacity: 0; pointer-events: none; }
+  .veil-bar { width: 9rem; height: 3px; border-radius: 3px; background: rgba(36,59,74,.15); overflow: hidden; }
+  .veil-bar span { display: block; height: 100%; width: 100%; background: var(--color-ember); transform-origin: 0 50%; transform: scaleX(.1); transition: transform 300ms var(--ease-out); }
+
+  .end { position: fixed; left: 50%; top: 50%; z-index: 7; width: min(92vw, 34rem); padding: 2rem; border-radius: 24px; background: rgba(246,231,210,.94); color: var(--color-navy); opacity: 0; transform: translate(-50%, calc(-50% + 12px)); pointer-events: none; transition: opacity 400ms var(--ease-out), transform 400ms var(--ease-out); }
+  .end.on { opacity: 1; transform: translate(-50%, -50%); pointer-events: auto; }
+  .end h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 650; letter-spacing: -.02em; margin-top: .5rem; }
+  .end-body { margin-top: .8rem; line-height: 1.5; color: #2f4757; }
+  .end-links { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.3rem; }
+  .end-links a { display: inline-flex; height: 2.5rem; align-items: center; padding: 0 1rem; border-radius: 999px; background: var(--color-navy); color: var(--color-cream); font-size: .9rem; transition: transform 120ms var(--ease-out); }
+  .end-links a:active { transform: scale(.97); }
+  .end .again { position: static; transform: none; margin-top: 1rem; background: transparent; color: var(--color-navy); padding: .4rem 0; text-decoration: underline; }
+  .noscript { position: fixed; inset: auto 1rem 1rem; z-index: 50; background: var(--color-cream); color: var(--color-navy); padding: 1rem; border-radius: 12px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cap, .end, .hint, .veil { transition: opacity 200ms ease; }
+    .cap.out, .end { transform: translate(-50%, -50%); }
+    .cap.out { transform: none; }
+  }
+</style>
