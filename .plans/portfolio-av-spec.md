@@ -1,6 +1,6 @@
 # portfolio_av — Spec
 
-Status: ideation complete, not built yet. Last updated 2026-12-03.
+Status: M1 in progress (branch `m1`). Last updated 2026-12-03.
 Replaces amberyang.me once Amber approves the new site.
 
 ## 1. Purpose
@@ -25,7 +25,7 @@ Replaces amberyang.me once Amber approves the new site.
 1. Side view of a conventional car. A faceless, stylized driver holds the steering wheel.
 2. Exploded view **without labels**. The parts lift off one by one and fade: steering wheel, pedals, gear shifter, dashboard, mirrors, wipers, engine, fuel tank, exhaust.
 3. The body reshapes into the ride 1 pod. The driver lets go, picks up a book and reads.
-4. The camera moves through the windshield into the POV, and ride 1 starts.
+4. Scrolling moves the camera to the driver's window. A blink (the same motif as between rides) carries it into the driver's seat. The view turns forward, and ride 1 starts.
 
 - Plays on its own in about 7 s. A Skip button is shown, and scrolling also skips.
 
@@ -108,7 +108,7 @@ Passive extras that are not clickable and not counted:
 
 ## 8. Technical plan
 
-- **Stack:** Astro and TypeScript; Three.js used directly, with no React; GSAP ScrollTrigger; Tailwind (UI overlays and the minimal page); postprocessing (tone mapping, warm colour grade, vignette).
+- **Stack:** Astro and TypeScript; Three.js used directly, with no React; Tailwind (UI overlays and the minimal page). GSAP was dropped: the scroll mapping and the timed scenes are small enough to write directly, which saves bundle size. Tone mapping is ACES; no post-processing pass yet.
 - **Pages:** `/` is the tour, `/minimal` is the static page. Both read `src/content/experience.ts`.
 - **Assets:** Blender run headless from Python scripts in `tools/blender/` exports glTF. gltf-transform then compresses it (meshopt geometry, KTX2 or WebP textures). Free CC0 textures and skies (for example Poly Haven).
 - **Runtime:**
@@ -133,6 +133,12 @@ Passive extras that are not clickable and not counted:
 4. **M4:**
    - Phone tuning, performance work and an accessibility check.
    - Switch the domain.
+
+### Built so far (M1)
+- `tools/blender/cabin_pod.py` builds the ride 1 cabin with Blender (pip `bpy`) and bakes ambient occlusion. `tools/bpyenv` is a local virtualenv.
+- `src/tour/`: `main.ts` (engine), `rides.ts` (ride scripts and events), `world.ts` (path, streamed scenery, traffic), `car.ts` (landing car), `cabins.ts`, `sky.ts`, `geo.ts`.
+- A status display in each cabin shows what the car is doing ("Slowing for a red light"). It is the rider-facing interface that supports the pitch.
+- Debug URL parameters: `?hour=19.5` sets the time of day; `?lt=6.9` starts the landing at that time.
 
 ## 10. Risks
 

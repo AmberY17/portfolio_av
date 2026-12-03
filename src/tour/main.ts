@@ -163,7 +163,7 @@ class Tour {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = aspect;
     this.povFov = aspect >= 1 ? 62 : clamp((2 * Math.atan(Math.tan(31 * DEG) / aspect)) / DEG, 62, 92);
-    this.landFov = aspect >= 1 ? 30 : 48;
+    this.landFov = aspect >= 1 ? 30 : 60;
     this.camera.updateProjectionMatrix();
     // ignore mobile URL-bar height jitter
     if (force || w !== this.lastW || Math.abs(h - this.vhPx) / this.vhPx > 0.25) {
@@ -413,7 +413,7 @@ class Tour {
     if (rt.i === 0 && land < 1) {
       // dolly toward the driver's window, blink, open our eyes in the driver's seat, turn to face forward
       const tanV = Math.tan((this.landFov * DEG) / 2);
-      const dist = clamp(Math.max(3.3 / (tanV * cam.aspect), 1.9 / tanV), 8, 12);
+      const dist = cam.aspect >= 1 ? clamp(Math.max(3.3 / (tanV * cam.aspect), 1.9 / tanV), 8, 12) : clamp(2.7 / (tanV * cam.aspect), 6.5, 8.6);
       const P0 = new THREE.Vector3(-dist, 1.35, -0.25);
       const aim0 = new THREE.Vector3(0, cam.aspect >= 1 ? 1.45 : 1.8, -0.25);
       const W = new THREE.Vector3(-1.9, cab.eye.y + 0.05, cab.eye.z - 0.2);
@@ -425,7 +425,7 @@ class Tour {
         pos.copy(P);
         inside = false;
       } else {
-        const left = new THREE.Quaternion().setFromEuler(new THREE.Euler(cab.pitch * 0.5, Math.PI / 2 - 0.25, 0, 'YXZ'));
+        const left = new THREE.Quaternion().setFromEuler(new THREE.Euler(cab.pitch - 0.08, Math.PI / 2 - 0.75, 0, 'YXZ'));
         quat.copy(left.slerp(quat, easeInOut(range(land, 0.7, 1))));
       }
       fov = lerp(this.landFov, this.povFov, easeInOut(range(land, 0.25, 0.64)));
