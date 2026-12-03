@@ -1,0 +1,27 @@
+---
+import '../styles/global.css';
+import { profile } from '../content/site';
+interface Props { title?: string; description?: string; bodyClass?: string }
+const {
+  title = `${profile.name}: ${profile.role}`,
+  description = `${profile.name}, ${profile.school}. ${profile.pitch}`,
+  bodyClass = '',
+} = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#243B4A" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+  </head>
+  <body class={bodyClass}>
+    <slot />
+  </body>
+</html>

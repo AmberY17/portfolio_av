@@ -1,0 +1,159 @@
+# portfolio_av — Spec
+
+Status: ideation complete, not built yet. Last updated 2026-12-03.
+Replaces amberyang.me once Amber approves the new site.
+
+## 1. Purpose
+
+- Owner: Amber Yang, Computer Engineering, University of Waterloo, graduating May 2027.
+- Goal: a new grad software engineering role, preferably at a physical AI or autonomous vehicle (AV) company.
+- Audience: anyone, with recruiters and AV engineers as the main readers.
+- Message: **make autonomy accessible to anyone.**
+- Pitch: Amber builds the interfaces between people and autonomous machines (rider apps, in-cabin screens, 3D tools for sensor data). The site itself (WebGL, sensor view) is the proof.
+
+## 2. Experience at a glance
+
+- Format: a scroll-driven tour in first-person view (POV). One rider takes six rides, one for each internship, in chronological order.
+- Target length: about **2 minutes** at a normal scroll pace. The landing lasts 8 s or less and can be skipped. Each ride lasts about 15–20 s.
+- Name, role and a **"Minimal version"** link are visible from the first frame.
+- Motion: a mix of scroll-driven motion (camera, zooms) and short scenes that play on their own (road events, the blink). The page never takes control of the scroll.
+- A blink to black between rides.
+- A **route bar** at the top shows six stops. It shows progress, and a click jumps to a ride. It also serves as navigation for keyboard and screen-reader users.
+
+## 3. Landing
+
+1. Side view of a conventional car. A faceless, stylized driver holds the steering wheel.
+2. Exploded view **without labels**. The parts lift off one by one and fade: steering wheel, pedals, gear shifter, dashboard, mirrors, wipers, engine, fuel tank, exhaust.
+3. The body reshapes into the ride 1 pod. The driver lets go, picks up a book and reads.
+4. The camera moves through the windshield into the POV, and ride 1 starts.
+
+- Plays on its own in about 7 s. A Skip button is shown, and scrolling also skips.
+
+## 4. Rides
+
+Each ride changes the vehicle shape, the seat, the activity, the scenery and the road event. Each ride shows one accessibility feature. The info object zooms in to present the content, then zooms out, and the ride continues.
+
+| # | Internship | Seat and vehicle | Info object | Scenery | Road event | Accessibility |
+|---|---|---|---|---|---|---|
+| 1 | Reebee — Frontend Engineering Intern, Sep–Dec 2022 | Front row, facing forward (2-seat pod) | Tablet on the lap: flyers, with the intro first | City market street | Red light | Voice command "Let's go" |
+| 2 | Ford of Canada — Frontend Engineering Intern, May–Aug 2023 | Facing backward, to see traffic behind (shuttle) | Booking calendar on a fold-out table | Suburbs, service centre | Pedestrian crossing | Low-floor ramp at boarding |
+| 3 | Arctic Wolf — Frontend Engineering Intern, Jan–Apr 2024 | Reclined under a glass roof (sleeper) | Security dashboard on a held tablet | Forest highway, tunnel | Lane change | Screen reader announces the lane change |
+| 4 | 1Password — Software Engineering Intern, Jan–Apr 2025 | Back row, seats face each other (people mover) | Web extension built from blocks on a table | Coast road | Right turn | Wheelchair bay with tie-down |
+| 5 | 1Password — Software Engineering Intern, Jan–Apr 2026 | Side-facing lounge (lounge van) | Laptop next to lunch; award on a shelf | Bridge and harbour | Urgent stop (the lunch slides) | Large-text, high-contrast mode |
+| 6 | Lindy — Software Engineering Intern, Sep–Dec 2026 | Front row, facing forward | Sketchbook of components | Downtown waterfront | View turns right to a roadside banner; the car finds a spot and pulls over | Haptic "arrived" signal and the door opens |
+
+**Ride 1 intro** (on the tablet, before the Reebee content): "Hi, my name is Amber. Computer engineering student at University of Waterloo… Let's start the ride."
+
+**Ride 6 banner**: name, "Looking for new grad SWE roles in physical AI and autonomy", May 2027. The final text needs Amber's approval.
+
+**Ending**: the car pulls over, the rider gets out, and the contact info appears as a **trip receipt**:
+- Six rides as line items, with company, title, dates and the key metric.
+- The route distance and the visitor's actual tour time.
+- Skills as line items.
+- Email (personal address), LinkedIn (linkedin.com/in/amberyang17), GitHub (github.com/AmberY17) and the résumé PDF download.
+
+### Content (from the résumé; titles match the résumé for now)
+1. Reebee: 21% month-over-month growth; made a static flyer app (2M+ monthly users) dynamic and responsive; migrated it to TypeScript with 400+ tests.
+2. Ford of Canada: end-to-end service booking flow; 5 pages, 30+ React components, 10+ Node.js endpoints.
+3. Arctic Wolf: 400+ tests, zero regressions, 90% coverage; refactored into 40+ components.
+4. 1Password (2025): new web extension; 12+ components; 75% less navigation friction for 180,000+ corporate clients.
+5. 1Password (2026): smart autocomplete cut manual entry by 60%; icons load 5x faster; Intern Striver award.
+6. Lindy: first design system across 7 products (53K+ one-off style values reduced to 0); secure sign-in for an LLM browser agent.
+
+All content lives in **one data file**. The tour, the receipt and the minimal page all read from it, so a change of title is one edit.
+
+## 5. Look and feel
+
+- **Stylized realism. The cabin is detailed and the outside is soft.** The cabin is modelled and lit in Blender with baked lighting, generated by scripts in the repo; Amber does no modelling. The outside is simple shapes with haze, warm light and slight motion blur, like a view through glass at speed.
+- About as much cabin interior as outside view in each frame.
+- **People:** faceless, stylized figures. Info objects rest on tables, mounts or the lap. Hands appear only at the edge of the frame, and only when an object must be held.
+- **Palette:** #F6E7D2 cream, #D9A066 amber, #7A4E3A brown, #E4572E accent, #243B4A navy. Trees stay green.
+- **Time of day:** the sky and the sun follow the visitor's local clock. Everything is graded warm: noon is creamy, golden hour is golden, and night is navy with orange streetlights.
+- **No weather and no seasons**: no snow, no rain, no autumn leaves. Exception: fogged glass inside the car (easter egg).
+- **Invented route** that covers city, suburbs, forest highway, coast, bridge and harbour, and downtown waterfront.
+- Company names appear as plain text, never as logos.
+
+## 6. Features
+
+- **Sensor view toggle:** a single button. The outside switches to lidar points with labelled 3D boxes (car, pedestrian, cyclist, with confidence scores), and the cabin dims.
+- **Sound:** off by default. Two switches turn it on: a normal UI button for accessibility, and the in-car radio. Sounds are ambient road noise, the turn-signal tick, chimes and royalty-free music.
+- **Minimal version:** a static page with no animation, no 3D and no JavaScript needed. It has the same content: intro, experience, skills, links and résumé.
+- **Mobile:** the same tour in a lighter form: capped resolution, fewer objects, and portrait framing in which the info object fills more of the screen. Weak devices switch to the minimal version on their own.
+- **Reduced motion** (`prefers-reduced-motion`): crossfades replace camera moves, and a prompt offers the minimal version.
+- All info text is real HTML placed over the 3D scene, not text baked into the 3D image. This keeps it sharp, selectable, readable by screen readers and indexable.
+
+## 7. Easter eggs
+
+- A part glows softly when the pointer hovers over it. On touch screens it glows once, the first time it appears.
+- A small **"Found n/10" counter** tracks progress.
+- Easter eggs never block the scroll.
+
+| Easter egg | Ride | What happens |
+|---|---|---|
+| Window | 1 (and every ride after) | Rolls down; outside sound comes in if sound is on |
+| "Pull over" button | 1 | The car politely refuses ("We'll stop at the end of the tour, promise"). Repeated presses show fun facts |
+| Waving dog | 1 (at the red light) | The dog in the next car wags its tail when clicked |
+| Keychain | 2 | A souvenir from each company |
+| Waving pedestrian | 2 (at the crossing) | Waves back |
+| Sun dial on the roof | 3 (under the glass roof) | Turns the time of day, for example to show the night version at noon |
+| Fogged window | 3 | Draw with the cursor or a finger; the drawing slowly fades |
+| Seat pocket | 4 | The book Amber is reading, which ties back to the landing |
+| Cup holder | 5 | Amber's favourite drink, next to the lunch |
+| Radio | 5 (also usable in every ride) | Turns sound on; shows Amber's favourite songs with streaming links and plays royalty-free music |
+| Glovebox | 6 | Hobbies and fun facts |
+
+Passive extras that are not clickable and not counted:
+- Vanity licence plates (for example `UW 2027`, `NO DRVR`), a new set each ride.
+- Billboards with puns on the next ride's company, which foreshadow it.
+
+## 8. Technical plan
+
+- **Stack:** Astro and TypeScript; Three.js used directly, with no React; GSAP ScrollTrigger; Tailwind (UI overlays and the minimal page); postprocessing (tone mapping, warm colour grade, vignette).
+- **Pages:** `/` is the tour, `/minimal` is the static page. Both read `src/content/experience.ts`.
+- **Assets:** Blender run headless from Python scripts in `tools/blender/` exports glTF. gltf-transform then compresses it (meshopt geometry, KTX2 or WebP textures). Free CC0 textures and skies (for example Poly Haven).
+- **Runtime:**
+  - One renderer.
+  - The next ride's cabin loads in the background during the current ride.
+  - The outside is road segments built in code, with copies of the same tree and building shapes drawn in batches.
+  - Road events play as timed animations that start at a set scroll position. The zoom-in and zoom-out follow the scroll.
+- **Budgets:** under 3 MB to show the landing and ride 1; under 2 MB for each later ride, loaded in the background. 60 fps on laptops, 30 fps or more on mid-range phones.
+- **Checks:** Playwright screenshots at key scroll positions on desktop and phone; Lighthouse on the minimal page.
+- **Hosting:** Vercel preview URL while building. amberyang.me moves to it only after Amber approves.
+- **Analytics:** Vercel Web Analytics (no cookies).
+
+## 9. Milestones
+
+1. **M1, first review:**
+   - Repo setup, the content file, the minimal page, the landing, and ride 1 at full quality.
+   - Rides 2–6 as rough grey shapes (pacing only), and the route bar.
+   - Deployed to a Vercel preview.
+   - Amber gives her verdict on the look and the pacing.
+2. **M2:** rides 2–6 at full quality, with their vehicles, cabins, road events and accessibility features.
+3. **M3:** sensor view, receipt ending, sound and radio, easter eggs, licence plates and billboards.
+4. **M4:**
+   - Phone tuning, performance work and an accessibility check.
+   - Switch the domain.
+
+## 10. Risks
+
+- **Blender in the build environment:** it may not be downloadable through the network rules.
+  - Fallback: build the geometry in code and bake the lighting in the browser.
+  - Check this first, in M1.
+- **Hands and people:** these could look uncanny. The design keeps them minimal (faceless figures, hands only at the frame edge).
+- **Scope against usage limits:**
+  - Each milestone is useful on its own.
+  - Easter eggs and sensor view come after the core tour works.
+
+## 11. Needed from Amber
+
+- [ ] Confirm the personal email address to show on the site.
+- [ ] Résumé PDF, for the download and the skills list.
+- [ ] Easter-egg content:
+  - Hobbies and fun facts (5–8).
+  - Favourite songs with links (3–5).
+  - The book you're reading.
+  - Your favourite drink.
+  - A souvenir idea for each company.
+- [ ] Approve the banner text, and later the billboard puns.
+- [ ] GitHub: create the empty repo `AmberY17/portfolio_av` and give this session push access, or let me create it.
+- [ ] Vercel: connect the repo, which needs your login; I'll write the steps.
