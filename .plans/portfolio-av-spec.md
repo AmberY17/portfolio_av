@@ -13,10 +13,10 @@ Replaces amberyang.me once Amber approves the new site.
 
 ## 2. Experience at a glance
 
-- Format: a scroll-driven tour in first-person view (POV). One rider takes six rides, one for each internship, in chronological order.
-- Target length: about **2 minutes** at a normal scroll pace. The landing lasts 8 s or less and can be skipped. Each ride lasts about 15–20 s.
+- Format: a tour in first-person view (POV) that **plays on its own** from start to end (changed from scroll-driven after Amber's review). One rider takes six rides, one for each internship, in chronological order. Scrolling does nothing; a hint says so if the user tries.
+- Target length: about **2 minutes**. The landing lasts about 7 s and can be skipped. Each ride drives for 9–15 s, then holds on the info card for a reading time set by its word count (5–11 s). The hold does not end while the pointer is over the card.
 - Name, role and a **"Minimal version"** link are visible from the first frame.
-- Motion: a mix of scroll-driven motion (camera, zooms) and short scenes that play on their own (road events, the blink). The page never takes control of the scroll.
+- Controls: a pill at the bottom with **Pause/Play** and **Next** (its label changes: Skip intro, Continue, Next stop, Finish). Keys: Space pauses, Left and Right arrows move between stops. **Drag** the view to look around; the view returns forward when a card zooms in or after 6 s without input. With reduced motion set, the tour starts paused.
 - A blink to black between rides.
 - A **route bar** at the top shows six stops. It shows progress, and a click jumps to a ride. It also serves as navigation for keyboard and screen-reader users.
 
@@ -27,7 +27,8 @@ Replaces amberyang.me once Amber approves the new site.
 3. The body reshapes into the ride 1 pod. The driver lets go, picks up a book and reads.
 4. Scrolling moves the camera to the driver's window. A blink (the same motif as between rides) carries it into the driver's seat. The view turns forward, and ride 1 starts.
 
-- Plays on its own in about 7 s. A Skip button is shown, and scrolling also skips.
+- Plays on its own in about 7 s; Next ("Skip intro") skips it.
+- Built: the car and the pod are Blender models (`tools/blender/kit.py`). The parts fly out one by one; then a glowing frame sweeps from front to back, and the sedan becomes the pod behind it (clipping planes).
 
 ## 4. Rides
 
@@ -86,7 +87,7 @@ All content lives in **one data file**. The tour, the receipt and the minimal pa
 
 - A part glows softly when the pointer hovers over it. On touch screens it glows once, the first time it appears.
 - A small **"Found n/10" counter** tracks progress.
-- Easter eggs never block the scroll.
+- Easter eggs never block the tour. Opening one pauses it.
 
 | Easter egg | Ride | What happens |
 |---|---|---|
@@ -115,9 +116,12 @@ Passive extras that are not clickable and not counted:
   - One renderer.
   - The next ride's cabin loads in the background during the current ride.
   - The outside is road segments built in code, with copies of the same tree and building shapes drawn in batches.
-  - Road events play as timed animations that start at a set scroll position. The zoom-in and zoom-out follow the scroll.
+  - One timeline value advances at a speed set by the section (landing, ride, reading hold, end). Road events start at set points on it; zooms follow it.
+  - All vehicles and people come from one kit, `public/models/kit.glb` (Blender, meshopt). Material names are roles (paint, glass, trim, skin, ...), and the runtime colours each role. Traffic is driverless: pods, single-seaters, shuttles, courier vans, trucks, sidewalk delivery bots.
+  - Build the kit: `tools/bpyenv/bin/python tools/blender/kit.py tools/out [--preview]`, then `npx gltf-transform meshopt tools/out/kit.glb public/models/kit.glb`.
+  - Debug URL parameters: `?debug` (exposes `window.__tour`), `?ts=N` (time scale), `?lt=N` (landing time), `?hour=N` (time of day).
 - **Budgets:** under 3 MB to show the landing and ride 1; under 2 MB for each later ride, loaded in the background. 60 fps on laptops, 30 fps or more on mid-range phones.
-- **Checks:** Playwright screenshots at key scroll positions on desktop and phone; Lighthouse on the minimal page.
+- **Checks:** Playwright screenshots at key timeline points on desktop and phone (`?debug&ts=5`); Lighthouse on the minimal page.
 - **Hosting:** Vercel preview URL while building. amberyang.me moves to it only after Amber approves.
 - **Analytics:** Vercel Web Analytics (no cookies).
 

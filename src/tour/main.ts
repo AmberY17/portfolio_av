@@ -1,4 +1,5 @@
-// The tour engine: scroll → story beats, blink between rides, camera, HTML on 3D surfaces.
+// The tour engine: a self-driving timeline → story beats, blink between rides, camera, HTML on 3D surfaces.
+// The timeline position `y` is measured in the old scroll units (vh): landing 0–100, then each ride's vh.
 import * as THREE from 'three';
 import { Sky, localHour } from './sky';
 import { World } from './world';
@@ -9,8 +10,10 @@ import { loadPod, type Cabin, type Quad } from './cabins';
 import { rides as content } from '../content/site';
 import { easeInOut, easeOut, range, clamp, lerp, damp, prefersReducedMotion, isTouch } from './util';
 
-const LAND = 100; // vh: landing section (fly-in from the side view into the POV)
-const END = 130;  // vh after the last ride (getting out + the end card)
+const LAND = 100; // landing section (fly-in from the side view into the POV)
+const END = 130;  // after the last ride (getting out + the end card)
+const RIDE_SECS = [15, 9, 9, 9, 9, 13]; // driving time per ride, not counting reading holds
+const LAND_SECS = 3.4, END_SECS = 5;
 const DEG = Math.PI / 180;
 
 interface Runtime { i: number; world: World; cabin: Cabin; ctx: Ctx; tick: (dt: number, c: Ctx) => void; banner?: Quad }
@@ -49,8 +52,16 @@ class Tour {
   blink = { phase: 'idle' as 'idle' | 'close' | 'swap' | 'hold' | 'open', t: 0 };
   landingT = 0;
   landingFast = false;
+  y = 0;
   ySm = 0;
-  yPrev = 0;
+  paused = false;
+  hoverCard = false;
+  pending: { y: number; rebuild: boolean } | null = null;
+  userYaw = 0;
+  userPitch = 0;
+  dragging = false;
+  lastLook = 0;
+  debugTs = Number(new URLSearchParams(location.search).get('ts') ?? 1); // debug: time scale
   headPitch = 0;
   headZ = 0;
   povFov = 62;
@@ -61,7 +72,8 @@ class Tour {
 
   el = {
     screens: [] as HTMLElement[], status: $('#status'), statusTxt: $('#status .txt'), banner: $('#banner'),
-    hero: $('#hero'), route: [] as HTMLButtonElement[], fill: $('.route-fill'), skip: $('#skip'), hint: $('#hint'),
+    hero: $('#hero'), route: [] as HTMLButtonElement[], fill: $('.route-fill'), hint: $('#hint'),
+    ctl: $('#ctl'), play: $<HTMLButtonElement>('#play'), next: $<HTMLButtonElement>('#next'), nextLbl: $('#next .lbl'), read: $('#next .read span'),
     captions: $('#captions'), sr: $('#sr'), lids: $('#lids'), lidT: $('.lid--top'), lidB: $('.lid--bot'),
     veil: $('#veil'), veilBar: $('.veil-bar span'), end: $('#end'), again: $('#again'), track: $('#track'),
   };
@@ -124,10 +136,9 @@ class Tour {
     await this.build(0);
     this.progress(1);
     this.wire();
-    this.ySm = this.yPrev = this.scrollVh();
     r.setAnimationLoop(() => this.frame());
     setTimeout(() => this.el.veil.classList.add('gone'), 150);
-    if (this.reduced) this.landingT = this.car.duration;
+    if (this.reduced) { this.landingT = this.car.duration; this.setPaused(true); }
     const lt = new URLSearchParams(location.search).get('lt'); // debug: start the landing at this time
     if (new URLSearchParams(location.search).has('debug')) (window as any).__tour = this;
     if (lt) { this.landingT = Number(lt); this.car.set(this.landingT); }
@@ -145,21 +156,104 @@ class Tour {
   }
 
   private wire() {
-    this.el.skip.addEventListener('click', () => {
-      this.landingFast = true;
-      scrollTo({ top: (LAND * this.vhPx) / 100, behavior: 'instant' as ScrollBehavior });
+    this.el.play.addEventListener('click', () => this.setPaused(!this.paused));
+    this.el.next.addEventListener('click', () => this.next());
+    this.el.route.forEach((b, i) => b.addEventListener('click', () => this.go(this.starts[i] + 1, true)));
+    this.el.again.addEventListener('click', () => { this.landingT = 0; this.landingFast = false; this.go(0, true); });
+    addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === 'Space') { e.preventDefault(); this.setPaused(!this.paused); }
+      else if (e.key === 'ArrowRight') this.next();
+      else if (e.key === 'ArrowLeft') this.prev();
     });
-    this.el.route.forEach((b, i) => b.addEventListener('click', () => {
-      scrollTo({ top: ((this.starts[i] + (i === 0 ? 2 : 1)) * this.vhPx) / 100, behavior: 'instant' as ScrollBehavior });
-    }));
-    this.el.again.addEventListener('click', () => {
-      this.landingT = 0; this.landingFast = false;
-      scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    // habit scrolling: a gentle note, once in a while
+    let hintTimer = 0;
+    addEventListener('wheel', () => {
+      if (this.el.end.classList.contains('on')) return;
+      this.el.hint.style.opacity = '1';
+      clearTimeout(hintTimer);
+      hintTimer = window.setTimeout(() => (this.el.hint.style.opacity = '0'), 2400);
+    }, { passive: true });
+    // drag to look around
+    const gl = this.renderer.domElement;
+    let px = 0, py = 0;
+    gl.addEventListener('pointerdown', (e) => { this.dragging = true; px = e.clientX; py = e.clientY; gl.setPointerCapture(e.pointerId); gl.classList.add('drag'); });
+    gl.addEventListener('pointermove', (e) => {
+      if (!this.dragging) return;
+      const k = 2.4 / Math.max(innerWidth, innerHeight);
+      this.userYaw = clamp(this.userYaw + (e.clientX - px) * k, -2.2, 2.2);
+      this.userPitch = clamp(this.userPitch + (e.clientY - py) * k, -0.55, 0.55);
+      px = e.clientX; py = e.clientY;
+      this.lastLook = performance.now();
+    });
+    const up = () => { this.dragging = false; gl.classList.remove('drag'); this.lastLook = performance.now(); };
+    gl.addEventListener('pointerup', up);
+    gl.addEventListener('pointercancel', up);
+    // reading holds wait while the pointer rests on the card
+    addEventListener('pointermove', (e) => {
+      const r = this.rt ? this.el.screens[this.rt.i].getBoundingClientRect() : null;
+      this.hoverCard = !!r && e.pointerType === 'mouse' && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
     });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.renderer.setAnimationLoop(null);
       else { this.last = performance.now(); this.renderer.setAnimationLoop(() => this.frame()); }
     });
+  }
+
+  private setPaused(v: boolean) {
+    this.paused = v;
+    this.el.play.setAttribute('aria-pressed', String(v));
+    this.el.play.setAttribute('aria-label', v ? 'Play the ride' : 'Pause the ride');
+  }
+
+  /** Jump on the timeline behind a blink. `rebuild` restarts the ride even if it is the current one. */
+  private go(y: number, rebuild = false) {
+    this.pending = { y, rebuild };
+    if (this.blink.phase === 'idle') { this.blink.phase = 'close'; this.blink.t = 0; }
+  }
+
+  private next() {
+    if (this.y < LAND) {
+      if (this.landingT < this.car.duration) this.landingFast = true;
+      else this.go(LAND + 1, true);
+      return;
+    }
+    const z = this.readingZoom(this.y);
+    if (z) { this.y = this.starts[this.cur] + z.c * RIDES[this.cur].vh; return; }
+    this.go(this.cur < RIDES.length - 1 ? this.starts[this.cur + 1] + 1 : this.endStart, this.cur === RIDES.length - 1 ? false : true);
+  }
+
+  private prev() {
+    if (this.y < LAND) return;
+    const into = this.y - this.starts[this.cur];
+    if (into > RIDES[this.cur].vh * 0.1 || this.cur === 0) this.go(this.starts[this.cur] + 1, true);
+    else this.go(this.starts[this.cur - 1] + 1, true);
+  }
+
+  /** The zoom whose reading hold contains timeline position y, if any. */
+  private readingZoom(y: number) {
+    if (y < LAND || y >= this.endStart) return null;
+    const i = this.rideAt(y), def = RIDES[i];
+    const p = (y - this.starts[i]) / def.vh;
+    return def.zooms.find((z) => p >= z.b && p < z.c) ?? null;
+  }
+
+  private readSecs(i: number, page = 1) {
+    const el = this.el.screens[i];
+    const pg = el.querySelector<HTMLElement>(`.page[data-page="${page}"]`) ?? el;
+    const words = (pg.textContent ?? '').trim().split(/\s+/).length;
+    return clamp(words / 3.2, 5, 11);
+  }
+
+  /** Timeline speed (units per second) at position y. */
+  private speed(y: number) {
+    if (y < LAND) return this.landingT < this.car.duration + 0.8 ? 0 : LAND / LAND_SECS;
+    if (y >= this.endStart) return END / END_SECS;
+    const i = this.rideAt(y), def = RIDES[i];
+    const z = this.readingZoom(y);
+    if (z) return ((z.c - z.b) * def.vh) / this.readSecs(i, z.page ?? (i === 0 ? 1 : 0));
+    const held = def.zooms.reduce((a, q) => a + (q.c - q.b), 0);
+    return (def.vh * (1 - held)) / RIDE_SECS[i];
   }
 
   // ---------------------------------------------------------------- layout
@@ -179,13 +273,11 @@ class Tour {
       this.starts = RIDES.map((d) => { const s = y; y += d.vh; return s; });
       this.endStart = y;
       this.total = y + END;
-      this.el.track.style.height = `${(this.total * this.vhPx) / 100}px`;
-    }
+      }
     const compact = aspect < 0.85;
     this.el.screens.forEach((s) => s.classList.toggle('compact', compact));
   }
 
-  private scrollVh() { return (scrollY / this.vhPx) * 100; }
   private rideAt(y: number) {
     let i = 0;
     for (let k = 1; k < this.starts.length; k++) if (y >= this.starts[k]) i = k;
@@ -267,10 +359,15 @@ class Tour {
       this.lids(easeInOut(b.t));
       if (b.t >= 1) {
         b.phase = 'swap';
+        const jump = this.pending;
+        this.pending = null;
+        if (jump) this.y = this.ySm = jump.y;
+        if (jump && jump.y < LAND) this.landingT = Math.min(this.landingT, jump.y > 0 ? this.car.duration : 0);
+        const target = this.rideAt(this.y);
+        if (target === this.cur && !jump?.rebuild) { b.phase = 'hold'; b.t = 0; return; }
         this.building = true;
-        this.build(this.rideAt(this.scrollVh())).then(() => {
+        this.build(target).then(() => {
           this.building = false;
-          this.ySm = this.scrollVh();
           b.phase = 'hold'; b.t = 0;
         });
       }
@@ -290,13 +387,14 @@ class Tour {
 
   private frame() {
     const now = performance.now();
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const dt = Math.min(0.05, (now - this.last) / 1000) * this.debugTs;
     this.last = now;
-    const y = this.scrollVh();
-    const vel = (y - this.yPrev) / Math.max(dt, 1e-3);
-    this.yPrev = y;
-    this.ySm = Math.abs(y - this.ySm) > 150 ? y : damp(this.ySm, y, 10, dt);
-    const timeScale = 1 + clamp(Math.abs(vel) / 90, 0, 2.5); // scrolling pushes time forward
+    const busy = this.blink.phase !== 'idle' || this.building;
+    const waiting = this.hoverCard && !!this.readingZoom(this.y);
+    if (!this.paused && !busy && !waiting) this.y = Math.min(this.total, this.y + this.speed(this.y) * dt);
+    const y = this.y;
+    this.ySm = y;
+    const sdt = this.paused ? 0 : dt;
 
     const target = this.rideAt(y);
     if (target !== this.cur && this.blink.phase === 'idle' && !this.building) { this.blink.phase = 'close'; this.blink.t = 0; }
@@ -308,19 +406,18 @@ class Tour {
     const def = RIDES[i];
     const p = clamp((this.ySm - this.starts[i]) / def.vh, 0, 1);
     rt.ctx.p = p;
-    rt.ctx.t += dt;
+    rt.ctx.t += sdt;
 
     // landing sequence (plays on its own; scrolling fast-forwards it)
     let land = 1;
     if (i === 0) {
-      if (this.landingT < this.car.duration) {
-        this.landingT = Math.min(this.car.duration, this.landingT + dt * (this.landingFast || y > 2 ? 7 : 1));
-        this.car.set(this.landingT);
+      if (this.landingT < this.car.duration + 0.8 && !this.paused) {
+        this.landingT = Math.min(this.car.duration + 0.8, this.landingT + dt * (this.landingFast ? 7 : 1));
+        this.car.set(Math.min(this.landingT, this.car.duration));
       }
       land = range(this.ySm, 0, LAND);
     }
 
-    const sdt = dt * timeScale;
     rt.tick(sdt, rt.ctx);
     const drive = rt.world.drive;
     drive.update(sdt);
@@ -373,7 +470,7 @@ class Tour {
   }
 
   /** Camera pose that frames a quad (in vehicle space). */
-  private fit(q: Quad, fill = 0.88) {
+  private fit(q: Quad, fill = 0.88, lift = 0) {
     const [tl, tr, br, bl] = q;
     const c = tl.clone().add(tr).add(br).add(bl).multiplyScalar(0.25);
     const u = tr.clone().sub(tl), v = tl.clone().sub(bl);
@@ -382,7 +479,8 @@ class Tour {
     const n = new THREE.Vector3().crossVectors(u, v).normalize();
     const tanV = Math.tan((this.povFov * DEG) / 2);
     const dist = Math.max(h / 2 / tanV, w / 2 / (tanV * this.camera.aspect)) / fill;
-    const pos = c.addScaledVector(n, dist);
+    // lift: move the card up by this fraction of the view height (room for the controls below)
+    const pos = c.addScaledVector(n, dist).addScaledVector(v, -lift * 2 * dist * tanV);
     const m = new THREE.Matrix4().makeBasis(u, new THREE.Vector3().crossVectors(n, u), n);
     return { pos, q: new THREE.Quaternion().setFromRotationMatrix(m) };
   }
@@ -394,12 +492,17 @@ class Tour {
     this.headZ = damp(this.headZ, this.reduced ? 0 : clamp(drive.a * 0.006, -0.06, 0.02), 5, dt);
     const bob = this.reduced ? 0 : Math.sin(rt.ctx.t * 11) * 0.0012 * clamp(drive.v / 9);
     const pos = cab.eye.clone().add(this.tmpV.set(0, bob, this.headZ));
-    const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(cab.pitch + L.pitch + this.headPitch, cab.yaw + L.yaw, 0, 'YXZ'));
+    const { z: zNow } = this.zoomAt(p);
+    if (!this.dragging && (zNow > 0.01 || performance.now() - this.lastLook > 6000)) {
+      this.userYaw = damp(this.userYaw, 0, 2.5, dt);
+      this.userPitch = damp(this.userPitch, 0, 2.5, dt);
+    }
+    const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(cab.pitch + L.pitch + this.headPitch + this.userPitch, cab.yaw + L.yaw + this.userYaw, 0, 'YXZ'));
     let fov = this.povFov;
 
     const { z, page } = this.zoomAt(p);
     if (z > 0) {
-      const f = this.fit(cab.screen, this.camera.aspect < 0.85 ? 0.95 : 0.86);
+      const f = this.fit(cab.screen, this.camera.aspect < 0.85 ? 0.9 : 0.8, 0.045);
       pos.lerp(f.pos, z);
       quat.slerp(f.q, z);
     }
@@ -483,7 +586,7 @@ class Tour {
     el.style.visibility = 'visible';
   }
 
-  private domState = { hero: -1, skip: '', hint: '', end: false, fill: -1 };
+  private domState = { hero: -1, label: '', reading: false, end: false, fill: -1, readFill: -1 };
 
   private dom(rt: Runtime, _p: number, zoom: number, land: number, y: number) {
     const inside = rt.cabin.group.visible;
@@ -499,12 +602,18 @@ class Tour {
     const s = this.domState;
     const hero = rt.i === 0 ? 1 - range(y, 3, 40) : 0;
     if (Math.abs(hero - s.hero) > 0.005) { s.hero = hero; this.el.hero.style.opacity = String(hero); this.el.hero.style.visibility = hero > 0 ? 'visible' : 'hidden'; }
-    const skip = rt.i === 0 && this.landingT < this.car.duration && y < 2 ? '1' : '0';
-    if (skip !== s.skip) { s.skip = skip; this.el.skip.style.opacity = skip; this.el.skip.style.pointerEvents = skip === '1' ? 'auto' : 'none'; }
-    const hint = rt.i === 0 && this.landingT >= this.car.duration && y < 3 ? '1' : '0';
-    if (hint !== s.hint) { s.hint = hint; this.el.hint.style.opacity = hint; }
+    const zr = this.readingZoom(y);
+    const last = RIDES.length - 1;
+    const label = y < LAND ? 'Skip intro' : zr ? 'Continue' : y >= this.endStart ? 'Finish' : rt.i < last ? 'Next stop' : 'Finish';
+    if (label !== s.label) { s.label = label; this.el.nextLbl.textContent = label; }
+    if (!!zr !== s.reading) { s.reading = !!zr; this.el.next.classList.toggle('reading', !!zr); }
+    if (zr) {
+      const pr = (y - this.starts[rt.i]) / RIDES[rt.i].vh;
+      const f = range(pr, zr.b, zr.c);
+      if (Math.abs(f - s.readFill) > 0.004) { s.readFill = f; this.el.read.style.transform = `scaleX(${f})`; }
+    }
     const end = rt.i === RIDES.length - 1 && y > this.endStart + 8;
-    if (end !== s.end) { s.end = end; this.el.end.classList.toggle('on', end); }
+    if (end !== s.end) { s.end = end; this.el.end.classList.toggle('on', end); this.el.ctl.classList.toggle('off', end); }
     const fill = clamp((y - this.starts[0]) / (this.endStart - this.starts[0]));
     if (Math.abs(fill - s.fill) > 0.002) { s.fill = fill; this.el.fill.style.transform = `scaleX(${fill})`; }
     void land;

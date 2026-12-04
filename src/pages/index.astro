@@ -64,8 +64,14 @@ const metric = (s: string) => {
   </nav>
 
   <a class="minimal-link" href="/minimal">Minimal version</a>
-  <button id="skip" class="skip" type="button">Skip intro</button>
-  <p id="hint" class="hint" aria-hidden="true">Scroll to start the ride</p>
+  <div id="ctl" class="ctl">
+    <button id="play" type="button" aria-label="Pause the ride" aria-pressed="false">
+      <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1"/><rect x="9.5" y="2.5" width="3" height="11" rx="1"/></svg>
+      <svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4a.8.8 0 0 0 1.2.7l8.3-5.2a.8.8 0 0 0 0-1.4L5.7 2.1a.8.8 0 0 0-1.2.7Z"/></svg>
+    </button>
+    <button id="next" type="button"><span class="lbl">Skip intro</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="read" aria-hidden="true"><span></span></span></button>
+  </div>
+  <p id="hint" class="hint" aria-hidden="true">No need to scroll. The car's driving.</p>
 
   <div id="captions" class="captions" aria-live="polite"></div>
   <p id="sr" class="sr-only" aria-live="polite"></p>
@@ -87,7 +93,7 @@ const metric = (s: string) => {
     <button type="button" id="again" class="again">Ride again</button>
   </aside>
 
-  <main id="track" aria-label="Scroll to ride"></main>
+  <main id="track" aria-label="The ride"></main>
 
   <noscript><p class="noscript">This tour needs JavaScript. <a href="/minimal">Open the minimal version</a>.</p></noscript>
 
@@ -98,7 +104,7 @@ const metric = (s: string) => {
 </Base>
 
 <style is:global>
-  .tour { overflow-x: hidden; }
+  .tour { overflow: hidden; overscroll-behavior: none; }
   #gl { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100lvh; display: block; z-index: 0; }
   #track { position: relative; z-index: 1; pointer-events: none; }
   .skip-link { position: fixed; left: 1rem; top: 1rem; z-index: 60; padding: .6rem 1rem; border-radius: 999px; background: var(--color-cream); color: var(--color-navy); transform: translateY(-200%); transition: transform 200ms var(--ease-out); }
@@ -191,10 +197,25 @@ const metric = (s: string) => {
   @media (max-width: 720px) { .route .lbl { display: none; } .route button[aria-current="step"] .lbl { display: inline; } }
   .minimal-link { position: fixed; right: 1rem; top: 1rem; z-index: 6; font-size: .8rem; padding: .5rem .9rem; border-radius: 999px; background: rgba(22,34,43,.62); color: var(--color-cream); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: background-color 150ms var(--ease-out); }
   @media (hover: hover) and (pointer: fine) { .minimal-link:hover { background: rgba(22,34,43,.85); } }
-  @media (max-width: 720px) { .minimal-link { top: auto; bottom: 1rem; } }
-  .skip, .again { position: fixed; left: 50%; bottom: 2rem; transform: translateX(-50%); z-index: 6; padding: .7rem 1.3rem; border-radius: 999px; background: var(--color-navy); color: var(--color-cream); font-size: .9rem; font-weight: 550; transition: opacity 200ms var(--ease-out), transform 120ms var(--ease-out); }
-  .skip:active { transform: translateX(-50%) scale(.97); }
-  .hint { position: fixed; left: 50%; bottom: 2.2rem; transform: translateX(-50%); z-index: 5; font-size: .85rem; color: var(--color-navy); background: rgba(246,231,210,.85); padding: .5rem 1rem; border-radius: 999px; opacity: 0; transition: opacity 300ms var(--ease-out); pointer-events: none; }
+  @media (max-width: 720px) { .minimal-link { top: auto; bottom: max(1.9rem, env(safe-area-inset-bottom)); } }
+  .again { position: fixed; left: 50%; bottom: 2rem; transform: translateX(-50%); z-index: 6; padding: .7rem 1.3rem; border-radius: 999px; background: var(--color-navy); color: var(--color-cream); font-size: .9rem; font-weight: 550; transition: opacity 200ms var(--ease-out), transform 120ms var(--ease-out); }
+  .ctl { position: fixed; left: 50%; bottom: max(1.4rem, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 6; display: flex; gap: .4rem; padding: .3rem; border-radius: 999px; background: rgba(22,34,43,.62); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: opacity 250ms var(--ease-out); }
+  .ctl.off { opacity: 0; pointer-events: none; }
+  @media (max-width: 720px) { .ctl { left: 1rem; transform: none; } }
+  .ctl button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; height: 2.5rem; border-radius: 999px; color: var(--color-cream); font-size: .88rem; font-weight: 550; transition: background-color 150ms var(--ease-out), transform 120ms var(--ease-out); }
+  .ctl button:active { transform: scale(.96); }
+  .ctl svg { width: 1rem; height: 1rem; fill: currentColor; }
+  #play { width: 2.5rem; }
+  #play .i-play, #play[aria-pressed="true"] .i-pause { display: none; }
+  #play[aria-pressed="true"] .i-play { display: block; }
+  #next { padding: 0 .9rem 0 1.1rem; background: var(--color-cream); color: var(--color-navy); overflow: hidden; min-width: 8.5rem; }
+  #next .read { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; opacity: 0; transition: opacity 200ms var(--ease-out); }
+  #next .read span { display: block; height: 100%; background: var(--color-ember); transform-origin: 0 50%; transform: scaleX(0); }
+  #next.reading .read { opacity: 1; }
+  @media (hover: hover) and (pointer: fine) { #play:hover { background: rgba(246,231,210,.14); } #next:hover { background: #fff; } }
+  #gl { cursor: grab; touch-action: none; }
+  #gl.drag { cursor: grabbing; }
+  .hint { position: fixed; left: 50%; bottom: 5.2rem; transform: translateX(-50%); z-index: 5; font-size: .85rem; color: var(--color-navy); background: rgba(246,231,210,.85); padding: .5rem 1rem; border-radius: 999px; opacity: 0; transition: opacity 300ms var(--ease-out); pointer-events: none; }
   .captions { position: fixed; left: 50%; bottom: clamp(4.5rem, 12vh, 7rem); transform: translateX(-50%); z-index: 6; display: flex; flex-direction: column; align-items: center; gap: .4rem; pointer-events: none; width: min(92vw, 40rem); }
   .cap { background: rgba(14, 22, 28, .78); color: #fff; padding: .55rem 1rem; border-radius: 14px; font-size: clamp(.9rem, 1.6vw, 1.05rem); line-height: 1.35; text-align: center; transition: opacity 250ms var(--ease-out), transform 250ms var(--ease-out); }
   .cap b { color: var(--color-sand); font-weight: 600; margin-right: .35em; }
