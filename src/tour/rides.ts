@@ -191,7 +191,7 @@ export const RIDES: RideDef[] = [
     zooms: [ZOOM],
     start(c) {
       c.drive.cruise = 12; c.drive.v = 12; c.drive.running = true;
-      const truck = c.world.car(55, 5.4, '#c9c0b4');
+      const truck = c.world.car(55, 5.4, '#c9c0b4', 'truck');
       truck.v = 6.5;
       let stage = 0;
       return (dt, c) => {

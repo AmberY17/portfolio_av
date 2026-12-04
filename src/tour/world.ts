@@ -1,6 +1,6 @@
 // The outside world: an invented route streamed in chunks along a path, plus traffic and road events.
 import * as THREE from 'three';
-import { Batch, T, BLOBS, mat, carGeometry, figure, CLOTH } from './geo';
+import { Batch, KitBatch, T, BLOBS, mat, vehicleGeometry, personGeometry, CLOTH, type VehicleKind } from './geo';
 import { rng, clamp, type Rng } from './util';
 
 // ------------------------------------------------------------------ path
@@ -79,7 +79,7 @@ export const MATS = {
   glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0.35 }),
   lit: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
-  car: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 }),
+  kit: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 }),
   water: new THREE.MeshStandardMaterial({ color: '#2f5a6b', roughness: 0.12, metalness: 0.1 }),
 };
 
@@ -196,7 +196,7 @@ export const CHUNK = 30;
 function buildChunk(spec: SceneSpec, path: Path, i: number): THREE.Group {
   const r = rng(spec.seed * 1000 + i + 7);
   const s0 = i * CHUNK, s1 = s0 + CHUNK;
-  const b = new Batch(), gl = new Batch(), lit = new Batch(), glow = new Batch();
+  const b = new Batch(), gl = new Batch(), lit = new Batch(), glow = new Batch(), kb = new KitBatch();
   const grey = spec.grey;
   const RH = spec.roadHalf;
   const road = grey ? GREY.road : '#4b4744';
@@ -332,7 +332,7 @@ function buildChunk(spec: SceneSpec, path: Path, i: number): THREE.Group {
         for (let s = s0 + 3; s < s1; s += 6.4) {
           if (inGap(spec, s, 6) || !r.chance(0.4)) continue;
           if ((sd > 0 && kind === 'downtown') || (spec.clear && s > spec.clear[0] && s < spec.clear[1])) continue;
-          b.addColored(carGeometry(r.pick(PAL.cars)), mat(0, 0, 0, sd > 0 ? 0 : Math.PI, 0.96, 0.96, 0.96), path.frame(s, sd * (RH - 1.1)));
+          kb.put(vehicleGeometry(pickKind(r, PARKED), r, grey), mat(0, 0, 0, sd > 0 ? 0 : Math.PI), path.frame(s, sd * (RH - 1.1)));
         }
       }
       const people = kind === 'suburb' ? 1 : 3;
@@ -340,7 +340,11 @@ function buildChunk(spec: SceneSpec, path: Path, i: number): THREE.Group {
         const s = s0 + r.range(0, CHUNK);
         if (inGap(spec, s, 1)) continue;
         const P = path.frame(s, sd * (RH + r.range(1.8, 3.6)), 0.15, r.chance(0.5) ? 0 : Math.PI);
-        figure(grey ? greyBatch(b) : b, P, r, r.chance(0.5) ? 'walk' : 'stand');
+        kb.put(personGeometry(r, r.chance(0.5) ? 'walk' : 'stand', grey), mat(0, 0, 0), P);
+      }
+      if (kind !== 'suburb' && r.chance(0.35)) {
+        const s = s0 + r.range(2, CHUNK - 2);
+        if (!inGap(spec, s, 2)) kb.put(vehicleGeometry('bot', r, grey), mat(0, 0, 0, r.chance(0.5) ? 0 : Math.PI), path.frame(s, sd * (RH + r.range(1.2, 2.4)), 0.15));
       }
     }
   } else if (kind === 'forest' || kind === 'coast' || kind === 'bridge') {
@@ -402,18 +406,11 @@ function buildChunk(spec: SceneSpec, path: Path, i: number): THREE.Group {
   }
 
   const g = new THREE.Group();
-  for (const [batch, m, sh] of [[b, MATS.solid, true], [gl, MATS.glass, false], [lit, MATS.lit, false], [glow, MATS.glow, false]] as const) {
+  for (const [batch, m, sh] of [[b, MATS.solid, true], [kb, MATS.kit, true], [gl, MATS.glass, false], [lit, MATS.lit, false], [glow, MATS.glow, false]] as const) {
     const mesh = batch.build(m, sh);
     if (mesh) { mesh.name = m === MATS.lit ? 'lit' : ''; g.add(mesh); }
   }
   return g;
-}
-
-/** Figures in greybox scenes are grey too. */
-function greyBatch(b: Batch): Batch {
-  const proxy = Object.create(b) as Batch;
-  proxy.add = (geo, m, _c, parent) => Batch.prototype.add.call(b, geo, m, '#a39a8f', parent);
-  return proxy;
 }
 
 // ------------------------------------------------------------------ the car's motion
@@ -460,17 +457,28 @@ export class Drive {
 // ------------------------------------------------------------------ movers (traffic, pedestrians)
 interface Mover { mesh: THREE.Object3D; s: number; d: number; v: number; yaw: number; kind: string }
 
-function moverCar(color: string) {
-  const m = new THREE.Mesh(carGeometry(color), MATS.car);
+type Mix = [VehicleKind, number][];
+const PARKED: Mix = [['pod', 0.4], ['single', 0.25], ['courier', 0.22], ['shuttle', 0.13]];
+const TRAFFIC: Record<string, Mix> = {
+  city: [['pod', 0.35], ['single', 0.2], ['courier', 0.2], ['shuttle', 0.2], ['truck', 0.05]],
+  suburb: [['pod', 0.4], ['courier', 0.3], ['single', 0.2], ['shuttle', 0.1]],
+  highway: [['truck', 0.3], ['pod', 0.3], ['shuttle', 0.15], ['courier', 0.15], ['single', 0.1]],
+};
+function pickKind(r: Rng, mix: Mix): VehicleKind {
+  let x = r.range(0, mix.reduce((a, [, w]) => a + w, 0));
+  for (const [k, w] of mix) if ((x -= w) <= 0) return k;
+  return mix[0][0];
+}
+
+function moverVehicle(kind: VehicleKind, r: Rng, grey: boolean, paint?: string) {
+  const m = new THREE.Mesh(vehicleGeometry(kind, r, grey, paint), MATS.kit);
   m.castShadow = true;
   return m;
 }
 
 function moverPerson(r: Rng, grey: boolean) {
-  const b = new Batch();
-  figure(grey ? greyBatch(b) : b, new THREE.Matrix4(), r, 'walk');
-  const m = b.build(MATS.solid)!;
-  m.matrixAutoUpdate = true;
+  const m = new THREE.Mesh(personGeometry(r, 'walk', grey), MATS.kit);
+  m.castShadow = true;
   return m;
 }
 
@@ -558,11 +566,12 @@ export class World {
     const s = this.drive.s;
     const oncomingLane = this.spec.kind === 'forest' ? -3.6 : -this.spec.lane;
     if (this.oncoming && this.drive.running && this.movers.filter((m) => m.kind === 'on').length < 3 && this.r.chance(dt * 0.5)) {
-      const m: Mover = { mesh: moverCar(this.r.pick(PAL.cars)), s: s + 160 + this.r.range(0, 60), d: oncomingLane, v: -this.r.range(8, 11), yaw: Math.PI, kind: 'on' };
+      const mix = TRAFFIC[this.spec.kind === 'suburb' ? 'suburb' : this.spec.kind === 'city' || this.spec.kind === 'downtown' ? 'city' : 'highway'];
+      const m: Mover = { mesh: moverVehicle(pickKind(this.r, mix), this.r, this.spec.grey), s: s + 160 + this.r.range(0, 60), d: oncomingLane, v: -this.r.range(8, 11), yaw: Math.PI, kind: 'on' };
       this.add(m);
     }
     if (this.follower && !this.movers.some((m) => m.kind === 'follow')) {
-      this.add({ mesh: moverCar(this.r.pick(PAL.cars)), s: s - 16, d: this.drive.d, v: this.drive.v, yaw: 0, kind: 'follow' });
+      this.add({ mesh: moverVehicle(this.r.chance(0.6) ? 'pod' : 'single', this.r, this.spec.grey), s: s - 16, d: this.drive.d, v: this.drive.v, yaw: 0, kind: 'follow' });
     }
     for (const m of [...this.movers]) {
       if (m.kind === 'follow') {
@@ -573,7 +582,7 @@ export class World {
       }
       m.s += m.v * dt;
       this.place(m);
-      if (m.s < s - 60 || m.s > s + 400) { this.root.remove(m.mesh); this.movers.splice(this.movers.indexOf(m), 1); }
+      if (m.s < s - 60 || m.s > s + 400) { this.root.remove(m.mesh); (m.mesh as THREE.Mesh).geometry?.dispose(); this.movers.splice(this.movers.indexOf(m), 1); }
     }
   }
 
@@ -586,8 +595,8 @@ export class World {
   person(s: number, d: number, yaw: number): Mover {
     return this.add({ mesh: moverPerson(this.r, this.spec.grey), s, d, v: 0, yaw, kind: 'person' });
   }
-  car(s: number, d: number, color?: string): Mover {
-    return this.add({ mesh: moverCar(color ?? this.r.pick(PAL.cars)), s, d, v: 0, yaw: 0, kind: 'prop' });
+  car(s: number, d: number, color?: string, kind: VehicleKind = 'pod'): Mover {
+    return this.add({ mesh: moverVehicle(kind, this.r, this.spec.grey, color), s, d, v: 0, yaw: 0, kind: 'prop' });
   }
 
   dispose() {

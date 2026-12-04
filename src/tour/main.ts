@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Sky, localHour } from './sky';
 import { World } from './world';
 import { LandingCar } from './car';
+import { loadKit } from './geo';
 import { RIDES, type Ctx, type UI } from './rides';
 import { loadPod, type Cabin, type Quad } from './cabins';
 import { rides as content } from '../content/site';
@@ -30,7 +31,7 @@ class Tour {
   camera = new THREE.PerspectiveCamera(62, 1, 0.06, 2400);
   vehicle = new THREE.Group();
   sky!: Sky;
-  car = new LandingCar();
+  car!: LandingCar;
   rt: Runtime | null = null;
   pod: Promise<Cabin> | null = null;
   private last = performance.now();
@@ -103,11 +104,15 @@ class Tour {
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
+    r.localClippingEnabled = true;
 
     this.sky = new Sky(this.scene, this.touch ? 1024 : 2048);
     this.sky.set(localHour(), r);
     this.el.hero.classList.toggle('night', this.sky.state.night > 0.5);
     this.environment();
+    this.progress(0.15);
+    await loadKit();
+    this.car = new LandingCar();
     this.scene.add(this.vehicle);
     this.vehicle.add(this.camera);
     this.vehicle.add(this.car.group);
@@ -124,6 +129,7 @@ class Tour {
     setTimeout(() => this.el.veil.classList.add('gone'), 150);
     if (this.reduced) this.landingT = this.car.duration;
     const lt = new URLSearchParams(location.search).get('lt'); // debug: start the landing at this time
+    if (new URLSearchParams(location.search).has('debug')) (window as any).__tour = this;
     if (lt) { this.landingT = Number(lt); this.car.set(this.landingT); }
   }
 
