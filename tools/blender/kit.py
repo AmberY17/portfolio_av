@@ -422,6 +422,10 @@ POSES = {
     'phone': dict(legs=[((-0.09, 0, 0.86), (-0.095, 0.01, 0.48), (-0.1, 0, 0.1)), ((0.09, 0, 0.86), (0.095, 0.01, 0.48), (0.1, 0, 0.1))],
                   arms=[((-0.2, 0, 1.36), (-0.235, -0.02, 1.1), (-0.25, 0.02, 0.86)), ((0.2, 0, 1.36), (0.23, 0.04, 1.1), (0.1, 0.24, 1.2))]),
 }
+# waving: the right arm raised, two frames the runtime flips between
+_STAND = POSES['stand']
+POSES['wave_a'] = dict(legs=_STAND['legs'], arms=[_STAND['arms'][0], ((0.2, 0, 1.36), (0.37, 0.03, 1.5), (0.33, 0.06, 1.79))])
+POSES['wave_b'] = dict(legs=_STAND['legs'], arms=[_STAND['arms'][0], ((0.2, 0, 1.36), (0.37, 0.03, 1.5), (0.47, 0.06, 1.74))])
 
 
 def person(tag, pose, hair):
@@ -553,7 +557,8 @@ for kind, fn in (('pod', v_pod), ('single', v_single), ('shuttle', v_shuttle), (
                  ('truck', v_truck), ('bot', v_bot)):
     join(f'v_{kind}', fn(f'v_{kind}'))
 for name, pose, hair in (('stand_a', 'stand', 'short'), ('stand_b', 'stand', 'bun'), ('walk_a', 'walk', 'short'),
-                         ('walk_b', 'walk', 'long'), ('phone_a', 'phone', 'pony')):
+                         ('walk_b', 'walk', 'long'), ('phone_a', 'phone', 'pony'), ('stand_c', 'stand', 'long'),
+                         ('wave_a', 'wave_a', 'long'), ('wave_b', 'wave_b', 'long')):
     person(f'p_{name}', pose, hair)
 driver()
 landing()

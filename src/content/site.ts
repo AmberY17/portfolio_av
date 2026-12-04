@@ -9,7 +9,7 @@ export const profile = {
   grad: 'May 2027',
   pitch: 'I build the interfaces between people and autonomous machines.',
   seeking: 'Looking for new grad software engineering roles in physical AI and autonomous vehicles.',
-  email: 'amber.yang@uwaterloo.ca' as string | null,
+  email: 'a227yang@uwaterloo.ca' as string | null,
   linkedin: 'https://www.linkedin.com/in/amberyang17',
   github: 'https://github.com/AmberY17',
   resume: '/amber-yang-resume.pdf' as string | null,
@@ -160,3 +160,40 @@ export const skillGroups: { label: string; items: string[] }[] = [
   { label: 'Testing', items: ['Cypress', 'Playwright', 'Jest', 'Vitest', 'React Testing Library', 'Storybook'] },
 ];
 export const skills = skillGroups.flatMap((g) => g.items);
+
+// ---------------------------------------------------------------- easter eggs
+// PLACEHOLDERS until Amber sends her notes. Text in [brackets] shows on the site as it is,
+// so a note that is still missing is easy to spot. Replace the brackets here; nothing else changes.
+export interface Song { title: string; artist: string; url?: string }
+
+export const eggs = {
+  /** "Pull over" button, ride 1: the first press refuses, then each press shows the next fact. */
+  pullOver: {
+    refuse: 'We’ll stop at the end of the tour, promise.',
+    facts: ['[Fun fact 1]', '[Fun fact 2]', '[Fun fact 3]', '[Fun fact 4]', '[Fun fact 5]'],
+  },
+  /** Keychain, ride 2: one souvenir per company, keyed by ride id. */
+  souvenirs: {
+    reebee: '[Souvenir from Reebee]',
+    ford: '[Souvenir from Ford]',
+    'arctic-wolf': '[Souvenir from Arctic Wolf]',
+    '1password-2025': '[Souvenir from 1Password, 2025]',
+    '1password-2026': '[Souvenir from 1Password, 2026]',
+    lindy: '[Souvenir from Lindy]',
+  } as Record<string, string>,
+  /** Seat pocket, ride 4: the book from the landing. */
+  book: { title: '[Book title]', author: '[Author]', note: '[One line on why you like it]' },
+  /** Cup holder, ride 5. */
+  drink: { name: '[Favourite drink]', note: '[Where you get it, or how you take it]' },
+  /** Radio, every ride. Links are optional (Spotify, Apple Music or YouTube). */
+  songs: [
+    { title: '[Song 1]', artist: '[Artist]' },
+    { title: '[Song 2]', artist: '[Artist]' },
+    { title: '[Song 3]', artist: '[Artist]' },
+    { title: '[Song 4]', artist: '[Artist]' },
+    { title: '[Song 5]', artist: '[Artist]' },
+  ] as Song[],
+  /** Glovebox, ride 6. */
+  hobbies: ['[Hobby 1]', '[Hobby 2]', '[Hobby 3]'],
+  facts: ['[Fun fact A]', '[Fun fact B]', '[Fun fact C]'],
+};

@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { World, type SceneSpec, type Hold, type Drive } from './world';
 import { loadPod, greybox, type Cabin } from './cabins';
 import { rides as content } from '../content/site';
+import { dog, type Eggs } from './eggs';
+import { kitGeometry } from './geo';
+import { MATS } from './world';
 
 export interface UI {
   status(text: string, tone?: 'calm' | 'alert' | 'info'): void;
@@ -12,7 +15,7 @@ export interface UI {
   haptic(): void;
 }
 
-export interface Ctx { world: World; drive: Drive; cabin: Cabin; ui: UI; p: number; t: number }
+export interface Ctx { world: World; drive: Drive; cabin: Cabin; ui: UI; eggs: Eggs; p: number; t: number }
 
 export interface Zoom { a: number; b: number; c: number; d: number; page?: number }
 export interface Look { p: number; yaw: number; pitch?: number }
@@ -66,9 +69,10 @@ class TrafficLight {
 }
 
 /** Red light at a stop line; optional release condition (ride 6 waits for the banner look). */
-function redLight(c: Ctx, s: number, opts: { release?: (c: Ctx) => boolean; maxWait?: number; cross?: boolean } = {}) {
+function redLight(c: Ctx, s: number, opts: { release?: (c: Ctx) => boolean; maxWait?: number; cross?: boolean; lead?: ReturnType<World['car']>; wait?: number } = {}) {
   const tl = new TrafficLight(c.world, s - 3.8, c.world.spec.roadHalf + 0.6);
-  const hold: Hold = { s: s - 3.6, on: false };
+  // with a car already waiting at the line, stop behind it
+  const hold: Hold = { s: s - 3.6 - (opts.lead ? 6.4 : 0), on: false };
   c.drive.holds.push(hold);
   let state: 'g' | 'y' | 'r' | 'go' = 'g', timer = 0;
   let crossCar: ReturnType<World['car']> | null = null;
@@ -90,12 +94,13 @@ function redLight(c: Ctx, s: number, opts: { release?: (c: Ctx) => boolean; maxW
           crossCar.yaw = Math.PI / 2;
         }
       }
-      const released = opts.release ? opts.release(c) || timer > (opts.maxWait ?? 16) : timer > 3.4;
+      const released = opts.release ? opts.release(c) || timer > (opts.maxWait ?? 16) : timer > (opts.wait ?? 3.4);
       if (released && c.drive.v < 0.1) {
         state = 'go'; tl.set('g'); hold.on = false;
         c.ui.status('Green light. Continuing', 'calm');
       }
     }
+    if (state === 'go' && opts.lead) opts.lead.v = Math.min(11, opts.lead.v + 3 * dt);
     if (crossCar) {
       crossCar.d -= 11 * dt;
       c.world.place(crossCar);
@@ -105,6 +110,10 @@ function redLight(c: Ctx, s: number, opts: { release?: (c: Ctx) => boolean; maxW
 }
 
 // ------------------------------------------------------------------ helpers
+const PED = { skin: '#c48d68', top: '#E4572E', bottom: '#243B4A', hair: '#2a1d17', shoes: '#2a2220' };
+const poses = new Map<string, THREE.BufferGeometry>();
+const pose = (name: string) => { let g = poses.get(name); if (!g) poses.set(name, (g = kitGeometry(name, PED))); return g; };
+const setPose = (m: THREE.Mesh, name: string) => { const g = pose(name); if (m.geometry !== g) m.geometry = g; };
 const stopName = (i: number) => content[i]?.stop ?? 'your stop';
 
 function voiceStart(c: Ctx, then: () => void) {
@@ -139,7 +148,16 @@ export const RIDES: RideDef[] = [
       c.world.oncoming = false;
       c.ui.status('Ready when you are. Say “Let’s go”', 'calm');
       let voice: ((dt: number, c: Ctx) => void) | null = null;
-      const light = redLight(c, 62);
+      // a car waiting at the red light, with a dog looking out of the window at us
+      const lead = c.world.car(62 - 3.6, 1.75, '#5f7f4a', 'pod');
+      const pup = dog();
+      pup.g.position.set(-1.07, 1.5, 0.55);
+      pup.g.rotation.y = 0.3;
+      lead.mesh.add(pup.g);
+      c.eggs.add('dog', [pup.hit], () => { pup.hi(); c.eggs.mark('dog'); c.ui.caption('The dog says hi back.', 'car'); }, { glow: pup.glow });
+      c.eggs.tick((dt, _d, t) => pup.update(dt, t));
+      const light = redLight(c, 62, { lead, wait: 6 });
+      let tip = false;
       let announced = false;
       return (dt, c) => {
         if (!voice && c.p > 0.25) {
@@ -150,6 +168,7 @@ export const RIDES: RideDef[] = [
         }
         voice?.(dt, c);
         light(dt, c);
+        if (!tip && c.p > 0.34) { tip = true; c.ui.caption('Tip: some things in the car are clickable.', 'car'); }
         if (!announced && c.drive.s > 90) { announced = true; c.ui.status(`Arriving at ${stopName(0)} soon`, 'calm'); }
       };
     },
@@ -166,18 +185,45 @@ export const RIDES: RideDef[] = [
       c.drive.running = false;
       c.ui.status('Ramp retracting', 'info');
       c.ui.caption('Low-floor ramp: step-free boarding', 'car');
-      let t = 0, ped: ReturnType<World['person']> | null = null, walking = false;
+      let t = 0, ped: ReturnType<World['person']> | null = null, walking = false, stood = false, waveT = 0;
       const hold: Hold = { s: 46 - 3.4, on: false };
       c.drive.holds.push(hold);
       return (dt, c) => {
         t += dt;
         c.cabin.act?.('ramp', Math.min(1, t / 2));
         if (t > 2.1 && !c.drive.running) { c.drive.running = true; c.drive.v = 0; c.ui.status(`Heading to ${stopName(1)}`, 'calm'); }
-        if (!ped && c.drive.s > 5) ped = c.world.person(46, 6.2, Math.PI / 2);
+        if (!ped && c.drive.s > 5) {
+          ped = c.world.person(46, 6.2, Math.PI / 2);
+          // one look for every pose, so walking, standing and waving match
+          const m = ped.mesh as THREE.Mesh;
+          m.geometry.dispose();
+          m.geometry = pose('p_walk_b');
+          const mat = MATS.kit.clone();
+          m.material = mat;
+          const pd = ped;
+          // she is small from the shuttle: a larger invisible target
+          const hit = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 1.2), new THREE.MeshBasicMaterial({ visible: false }));
+          hit.position.y = 1;
+          m.add(hit);
+          c.eggs.add('wave', [hit], () => {
+            waveT = 2.6;
+            c.eggs.mark('wave');
+            c.ui.caption('She waves back.', 'car');
+            if (!walking || pd.d < -5.8) pd.yaw = Math.atan2(-(c.drive.d - pd.d), c.drive.s - pd.s);
+          }, { glow: [mat] });
+        }
         if (ped) {
           const dist = 46 - c.drive.s;
+          const m = ped.mesh as THREE.Mesh;
           if (!walking && dist < 30) { walking = true; hold.on = true; c.ui.status('Pedestrian crossing. Yielding', 'alert'); }
-          if (walking) { ped.d -= 1.6 * dt; c.world.place(ped); }
+          // she crosses, then stops on the far sidewalk and watches the shuttle go
+          if (walking && ped.d > -5.9 && waveT <= 0) { ped.d -= 1.6 * dt; c.world.place(ped); }
+          else if (walking && ped.d <= -5.9 && !stood) { stood = true; ped.yaw = -Math.PI / 2; c.world.place(ped); setPose(m, 'p_stand_c'); }
+          if (waveT > 0) {
+            waveT -= dt;
+            setPose(m, waveT <= 0 ? (stood || !walking ? 'p_stand_c' : 'p_walk_b') : (waveT * 4) % 1 < 0.5 ? 'p_wave_a' : 'p_wave_b');
+            c.world.place(ped);
+          }
           if (hold.on && ped.d < -0.4) { hold.on = false; c.ui.status('Crossing clear. Continuing', 'calm'); }
         }
       };

@@ -88,6 +88,13 @@ All content lives in **one data file**. The tour, the receipt and the minimal pa
 - A part glows softly when the pointer hovers over it. On touch screens it glows once, the first time it appears.
 - A small **"Found n/10" counter** tracks progress.
 - Easter eggs never block the tour. Opening one pauses it.
+- **Built** (`src/tour/eggs.ts`), with placeholder text in `eggs` in `src/content/site.ts` until Amber sends her notes. Text in [brackets] shows on the site as it is.
+  - The counter shows "Found n/11" and is saved in the browser (localStorage).
+  - Keyboard: Tab reveals one button per easter egg in the current ride.
+  - A tip caption in ride 1 says that things in the car are clickable.
+  - Clicking the info object zooms back in to it; Continue, a second click or Esc zooms out.
+  - Sound: a speaker button in the control pill. All sound is generated in the browser (road and wind noise, a soft radio tune), so there are no audio files or licences.
+- Changes from the table below: the window switch and the radio are in every ride. The dog is in the car waiting ahead at the red light: its head is out of the window, and it wiggles and shows a heart. The pedestrian stops on the far sidewalk after crossing, so the rider, who faces backward, sees her. The sun dial is on the left roof rail. The seat pocket is a door pocket.
 
 | Easter egg | Ride | What happens |
 |---|---|---|
