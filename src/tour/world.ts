@@ -193,6 +193,9 @@ export interface Chunk { group: THREE.Group; i: number }
 
 export const CHUNK = 30;
 
+/** Keep the line of sight from the red light to the billboard open (ride 6). */
+const nearBanner = (spec: SceneSpec, s: number) => spec.bannerAt !== undefined && s > spec.bannerAt - 18 && s < spec.bannerAt + 6;
+
 function buildChunk(spec: SceneSpec, path: Path, i: number): THREE.Group {
   const r = rng(spec.seed * 1000 + i + 7);
   const s0 = i * CHUNK, s1 = s0 + CHUNK;
@@ -316,10 +319,12 @@ function buildChunk(spec: SceneSpec, path: Path, i: number): THREE.Group {
       const treeD = sd * (RH + (kind === 'suburb' ? 1.1 : 1.3));
       for (let s = Math.ceil(s0 / 11) * 11; s < s1; s += 11) {
         if (inGap(spec, s, 2) || (kind === 'downtown' && sd > 0 && r.chance(0.3))) continue;
+        // keep the line of sight to the billboard open
+        if (sd > 0 && nearBanner(spec, s)) continue;
         tree(b, path.frame(s + r.range(-1, 1), treeD), r, grey);
       }
       for (let s = Math.ceil(s0 / 24) * 24 + 5; s < s1; s += 24) {
-        if (inGap(spec, s, 1)) continue;
+        if (inGap(spec, s, 1) || (sd > 0 && nearBanner(spec, s))) continue;
         lamp(b, glow, path.frame(s, sd * (RH + 0.45)), sd);
       }
       if (kind === 'city' && !grey) {

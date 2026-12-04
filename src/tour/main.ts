@@ -5,7 +5,7 @@ import { Sky, localHour } from './sky';
 import { World } from './world';
 import { LandingCar } from './car';
 import { loadKit } from './geo';
-import { RIDES, type Ctx, type UI } from './rides';
+import { type Look, RIDES, type Ctx, type UI } from './rides';
 import { loadPod, type Cabin, type Quad } from './cabins';
 import { rides as content } from '../content/site';
 import { Eggs, cabinEggs, type EggHost } from './eggs';
@@ -18,7 +18,7 @@ const RIDE_SECS = [32, 18, 18, 18, 18, 24]; // seconds per ride; the tour stops 
 const LAND_SECS = 3.4, END_SECS = 5;
 const DEG = Math.PI / 180;
 
-interface Runtime { i: number; world: World; cabin: Cabin; ctx: Ctx; tick: (dt: number, c: Ctx) => void; banner?: Quad }
+interface Runtime { i: number; world: World; cabin: Cabin; ctx: Ctx; tick: (dt: number, c: Ctx) => void }
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
 
@@ -387,7 +387,7 @@ class Tour {
       s.dataset.page = '0';
     });
     this.el.status.classList.toggle('large', i === 4);
-    if (def.scene.bannerAt) this.rt.banner = this.makeBanner(world, def.scene.bannerAt);
+    if (def.scene.bannerAt) this.makeBanner(world, def.scene.bannerAt);
     this.el.route.forEach((b, k) => {
       b.toggleAttribute('aria-current', false);
       if (k === i) b.setAttribute('aria-current', 'step');
@@ -395,24 +395,66 @@ class Tour {
     });
   }
 
-  private makeBanner(world: World, s: number): Quad {
+  private makeBanner(world: World, s: number) {
     const W = 9, H = 3;
-    const center = world.path.at(s + 2, 11);
-    const look = world.path.at(s - 3.6, 1.8);
+    // square to the rider waiting at the red light, framed by the door window, below the roofline
+    const center = world.path.at(s - 3.2, 12);
+    const look = world.path.at(s - 3.2, 1.8);
     const g = new THREE.Group();
-    g.position.set(center.x, 4.6, center.z);
-    g.lookAt(look.x, 2.5, look.z);
+    g.position.set(center.x, 3.55, center.z);
+    g.lookAt(look.x, 3.55, look.z);
     const post = new THREE.MeshStandardMaterial({ color: '#2f3a40', roughness: 0.6 });
     for (const x of [-3, 3]) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.25, 4.6, 0.25), post);
-      p.position.set(x, -2.3, -0.2); p.castShadow = true; g.add(p);
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.25, 3.55, 0.25), post);
+      p.position.set(x, -1.78, -0.2); p.castShadow = true; g.add(p);
     }
     const board = new THREE.Mesh(new THREE.BoxGeometry(W + 0.3, H + 0.3, 0.2), post);
     board.position.z = -0.12; board.castShadow = true;
     g.add(board);
+    // the face is a texture in the world (not an HTML overlay), so the cabin hides it like any real sign
+    const tex = this.bannerTexture();
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({
+      map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0.35, roughness: 0.85,
+    }));
+    face.position.z = 0.001;
+    g.add(face);
     world.root.add(g);
-    g.updateMatrixWorld(true);
-    return [[-W / 2, H / 2], [W / 2, H / 2], [W / 2, -H / 2], [-W / 2, -H / 2]].map(([x, y]) => new THREE.Vector3(x, y, 0).applyMatrix4(g.matrixWorld)) as Quad;
+  }
+
+  /** Draw the billboard from the hidden #banner element's text and styles. */
+  private bannerTexture() {
+    const c = document.createElement('canvas');
+    c.width = 1800; c.height = 600;
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    const draw = () => {
+      const x = c.getContext('2d')!;
+      const el = this.el.banner;
+      x.fillStyle = getComputedStyle(el).backgroundColor || '#E4572E';
+      x.fillRect(0, 0, c.width, c.height);
+      const ps = [...el.querySelectorAll('p')].map((p) => ({ p, cs: getComputedStyle(p) }));
+      const lines = ps.map(({ p, cs }) => ({ text: p.textContent ?? '', size: parseFloat(cs.fontSize), top: parseFloat(cs.marginTop) || 0, cs }));
+      const total = lines.reduce((h, l, k) => h + l.size * (k ? 1.2 : 0.95) + l.top, 0);
+      let y = (c.height - total) / 2;
+      x.textBaseline = 'top';
+      for (const [k, l] of lines.entries()) {
+        y += l.top;
+        let size = l.size;
+        const font = (sz: number) => `${l.cs.fontWeight} ${sz}px ${l.cs.fontFamily}`;
+        x.font = font(size);
+        (x as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = k === 0 ? `${-0.03 * size}px` : '0px';
+        const w = x.measureText(l.text).width;
+        if (w > 1620) { size *= 1620 / w; x.font = font(size); }
+        x.fillStyle = l.cs.color;
+        x.fillText(l.text, 90, y);
+        y += l.size * (k ? 1.2 : 0.95);
+      }
+      tex.needsUpdate = true;
+    };
+    draw();
+    void document.fonts?.ready.then(draw);
+    return tex;
   }
 
   // ---------------------------------------------------------------- blink
@@ -521,17 +563,17 @@ class Tour {
 
   private look(p: number) {
     const ks = RIDES[this.cur].looks;
-    if (!ks?.length) return { yaw: 0, pitch: 0 };
-    if (p <= ks[0].p) return { yaw: ks[0].yaw, pitch: ks[0].pitch ?? 0 };
+    const at = (l: Look) => ({ yaw: l.yaw, pitch: l.pitch ?? 0, lean: l.lean ?? 0 });
+    if (!ks?.length) return { yaw: 0, pitch: 0, lean: 0 };
+    if (p <= ks[0].p) return at(ks[0]);
     for (let k = 0; k < ks.length - 1; k++) {
-      const a = ks[k], b = ks[k + 1];
-      if (p <= b.p) {
-        const t = easeInOut(range(p, a.p, b.p));
-        return { yaw: lerp(a.yaw, b.yaw, t), pitch: lerp(a.pitch ?? 0, b.pitch ?? 0, t) };
+      const a = at(ks[k]), b = at(ks[k + 1]);
+      if (p <= ks[k + 1].p) {
+        const t = easeInOut(range(p, ks[k].p, ks[k + 1].p));
+        return { yaw: lerp(a.yaw, b.yaw, t), pitch: lerp(a.pitch, b.pitch, t), lean: lerp(a.lean, b.lean, t) };
       }
     }
-    const l = ks[ks.length - 1];
-    return { yaw: l.yaw, pitch: l.pitch ?? 0 };
+    return at(ks[ks.length - 1]);
   }
 
   /** Which page of the ride's card shows at progress p (ride 1 starts with the intro). */
@@ -564,6 +606,8 @@ class Tour {
     this.headZ = damp(this.headZ, this.reduced ? 0 : clamp(drive.a * 0.006, -0.06, 0.02), 5, dt);
     const bob = this.reduced ? 0 : Math.sin(rt.ctx.t * 11) * 0.0012 * clamp(drive.v / 9);
     const pos = cab.eye.clone().add(this.tmpV.set(0, bob, this.headZ));
+    // leaning toward the window to look up at something (the roof would hide it otherwise)
+    if (L.lean) pos.add(this.tmpV.set(0.33, -0.07, -0.1).multiplyScalar(L.lean));
     const zNow = this.focusV;
     if (!this.dragging && (zNow > 0.01 || performance.now() - this.lastLook > 6000)) {
       this.userYaw = damp(this.userYaw, 0, 2.5, dt);
@@ -671,10 +715,6 @@ class Tour {
     this.project(scr, rt.cabin.screen, rt.cabin.group, 1440, parseFloat(scr.style.height) || 960, inside);
     if (rt.cabin.status) this.project(this.el.status, rt.cabin.status, rt.cabin.group, 1500, 240, inside && zoom < 0.98);
     else this.el.status.style.visibility = 'hidden';
-    if (rt.banner) {
-      const near = rt.world.drive.s > (RIDES[rt.i].scene.bannerAt ?? 0) - 80;
-      this.project(this.el.banner, rt.banner, rt.world.root, 1800, 600, near && zoom < 0.9);
-    } else this.el.banner.style.visibility = 'hidden';
 
     const s = this.domState;
     const hero = rt.i === 0 ? 1 - range(y, 3, 40) : 0;

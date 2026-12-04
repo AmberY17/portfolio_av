@@ -46,7 +46,7 @@ Each ride changes the vehicle shape, the seat, the activity, the scenery and the
 
 **Ride 1 intro** (on the tablet, before the Reebee content): "Hi, my name is Amber. Computer engineering student at University of Waterloo… Let's start the ride."
 
-**Ride 6 banner**: name, "Looking for new grad SWE roles in physical AI and autonomy", May 2027. The final text needs Amber's approval.
+**Ride 6 banner**: name, "Looking for new grad SWE roles in physical AI and autonomy", May 2027. The final text needs Amber's approval. It is a real billboard in the world (a canvas texture drawn from the hidden #banner text), so the cabin hides it like any sign; the light stands on the far side and the rider leans toward the door window to read it while waiting at the red light.
 
 **Ending**: the car pulls over, the rider gets out, and the contact info appears as a **trip receipt**:
 - Six rides as line items, with company, title, dates and the key metric.

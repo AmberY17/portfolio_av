@@ -18,7 +18,7 @@ export interface UI {
 
 export interface Ctx { world: World; drive: Drive; cabin: Cabin; ui: UI; eggs: Eggs; p: number; t: number }
 
-export interface Look { p: number; yaw: number; pitch?: number }
+export interface Look { p: number; yaw: number; pitch?: number; /** 0..1: lean toward the right window */ lean?: number }
 
 export interface RideDef {
   vh: number;
@@ -70,8 +70,8 @@ class TrafficLight {
 }
 
 /** Red light at a stop line; optional release condition (ride 6 waits for the banner look). */
-function redLight(c: Ctx, s: number, opts: { release?: (c: Ctx) => boolean; maxWait?: number; cross?: boolean; lead?: ReturnType<World['car']>; wait?: number } = {}) {
-  const tl = new TrafficLight(c.world, s - 3.8, c.world.spec.roadHalf + 0.6);
+function redLight(c: Ctx, s: number, opts: { release?: (c: Ctx) => boolean; maxWait?: number; cross?: boolean; lead?: ReturnType<World['car']>; wait?: number; farSide?: boolean } = {}) {
+  const tl = new TrafficLight(c.world, s - 3.8, (opts.farSide ? -1 : 1) * (c.world.spec.roadHalf + 0.6));
   // with a car already waiting at the line, stop behind it
   const hold: Hold = { s: s - 3.6 - (opts.lead ? 6.4 : 0), on: false };
   c.drive.holds.push(hold);
@@ -300,10 +300,11 @@ export const RIDES: RideDef[] = [
     vh: 460,
     scene: base('downtown', 66, { roadHalf: 7, lane: 1.8, crossings: [], bannerAt: 34 }),
     cabin: () => loadCabin('6', { pitch: -0.2 }),
-    looks: [{ p: 0.04, yaw: 0 }, { p: 0.13, yaw: -0.95, pitch: 0.42 }, { p: 0.28, yaw: -0.95, pitch: 0.42 }, { p: 0.36, yaw: 0 }],
+    looks: [{ p: 0.04, yaw: 0 }, { p: 0.13, yaw: -1.4, pitch: 0.3, lean: 1 }, { p: 0.28, yaw: -1.4, pitch: 0.3, lean: 1 }, { p: 0.36, yaw: 0 }],
     start(c) {
       c.drive.running = true; c.drive.v = 9;
-      const light = redLight(c, 34, { release: (c) => c.p > 0.33, maxWait: 30, cross: false });
+      // the light stands on the far side so its pole does not cut across the billboard
+      const light = redLight(c, 34, { release: (c) => c.p > 0.33, maxWait: 30, cross: false, farSide: true });
       let stage = 0;
       let pullHold: Hold | null = null;
       let tDoor = 0;
