@@ -121,12 +121,14 @@ function floatAttr(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) 
   return new THREE.BufferAttribute(out, 3);
 }
 
-/** Merged geometry of a kit node in the node's own space, with the vertex range of each material role. */
+/** Merged geometry of a kit node in its parent's space, with the vertex range of each material role.
+ *  Blender applied every object's transform before export, so a node's own TRS is only meshopt's
+ *  dequantization (size and offset): keep it in the geometry. */
 function kitBase(name: string): KitBase {
   const hit = kitBases.get(name);
   if (hit) return hit;
   const node = kitNode(name);
-  const inv = node.matrixWorld.clone().invert();
+  const inv = node.parent ? node.parent.matrixWorld.clone().invert() : new THREE.Matrix4();
   const parts: THREE.BufferGeometry[] = [];
   const ranges: KitBase['ranges'] = [];
   let start = 0;
