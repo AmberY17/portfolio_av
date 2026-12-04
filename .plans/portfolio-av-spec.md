@@ -109,7 +109,7 @@ Passive extras that are not clickable and not counted:
 ## 8. Technical plan
 
 - **Stack:** Astro and TypeScript; Three.js used directly, with no React; Tailwind (UI overlays and the minimal page). GSAP was dropped: the scroll mapping and the timed scenes are small enough to write directly, which saves bundle size. Tone mapping is ACES; no post-processing pass yet.
-- **Pages:** `/` is the tour, `/minimal` is the static page. Both read `src/content/experience.ts`.
+- **Pages:** `/` is the tour, `/minimal` is the static page. Both read `src/content/site.ts`.
 - **Assets:** Blender run headless from Python scripts in `tools/blender/` exports glTF. gltf-transform then compresses it (meshopt geometry, KTX2 or WebP textures). Free CC0 textures and skies (for example Poly Haven).
 - **Runtime:**
   - One renderer.
@@ -152,8 +152,8 @@ Passive extras that are not clickable and not counted:
 
 ## 11. Needed from Amber
 
-- [ ] Confirm the personal email address to show on the site.
-- [ ] Résumé PDF, for the download and the skills list.
+- [x] Email: amber.yang@uwaterloo.ca.
+- [x] Résumé PDF (`public/amber-yang-resume.pdf`); skills come from it.
 - [ ] Easter-egg content:
   - Hobbies and fun facts (5–8).
   - Favourite songs with links (3–5).
@@ -161,5 +161,6 @@ Passive extras that are not clickable and not counted:
   - Your favourite drink.
   - A souvenir idea for each company.
 - [ ] Approve the banner text, and later the billboard puns.
-- [ ] GitHub: create the empty repo `AmberY17/portfolio_av` and give this session push access, or let me create it.
-- [ ] Vercel: connect the repo, which needs your login; I'll write the steps.
+- [x] GitHub repo `AmberY17/portfolio_av`.
+- [x] Vercel project `portfolio_av`. Branch preview: portfolioav-git-m1-amberyang.vercel.app.
+- [ ] Verdict on the M1 preview: look and pacing.
