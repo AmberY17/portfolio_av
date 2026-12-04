@@ -265,8 +265,8 @@ def ride4(M):
     box('foldseat', (0.44, 0.07, 0.46), (0.98, -1.2, 0.72), M['leather'], rot=(0, 0, 90), bevel=0.03, seg=4)
     # right door (closed): seams and a handle on the lower wall
     for y in (-0.52, 0.55):
-        span(f'door_seam{y}', (1.045 - 0.052, y - 0.006, floor + 0.02), (1.045 - 0.048, y + 0.006, belt - 0.04), M['dark'], bevel=0)
-    span('door_handle', (0.96, 0.32, 0.86), (0.99, 0.46, 0.89), M['metal'], bevel=0.008)
+        span(f'door_seam{y}', (hw - 0.003, y - 0.006, floor + 0.02), (hw + 0.002, y + 0.006, belt - 0.04), M['dark'], bevel=0)
+    span('door_handle', (hw - 0.04, 0.32, 0.86), (hw, 0.46, 0.89), M['metal'], bevel=0.008)
     downlights(M, (-1.2, 0.2, 1.4), (-0.45, 0.45), roof - 0.005)
 
 

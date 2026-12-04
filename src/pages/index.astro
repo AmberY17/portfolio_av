@@ -184,6 +184,8 @@ const metric = (s: string) => {
   .status .dot { width: 40px; height: 40px; border-radius: 50%; background: #7fd6a2; flex: none; box-shadow: 0 0 30px currentColor; }
   .status[data-tone="info"] .dot { background: #ffb347; }
   .status[data-tone="alert"] .dot { background: #ff5a3a; }
+  .status.buzz { animation: buzz .55s ease-out 2; }
+  @keyframes buzz { from { box-shadow: 0 0 0 0 rgba(255,179,92,.85); } to { box-shadow: 0 0 0 60px rgba(255,179,92,0); } }
   .status.large { font-size: 104px; color: #fff; }
   .banner { width: 1800px; height: 600px; background: #E4572E; color: #F6E7D2; padding: 60px 90px; display: flex; flex-direction: column; justify-content: center; }
   .b-name { font-size: 180px; font-weight: 700; letter-spacing: -.03em; line-height: .95; }

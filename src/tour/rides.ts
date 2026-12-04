@@ -260,6 +260,8 @@ export const RIDES: RideDef[] = [
     vh: 360,
     scene: base('coast', 44, { roadHalf: 4.2, lane: 1.9, path: [{ len: 46, k: 0 }, { len: (Math.PI / 2) * 12, k: -1 / 12 }] }),
     cabin: () => loadCabin('4', { pitch: -0.22 }),
+    // a look at the wheelchair bay beside the rider, then forward
+    looks: [{ p: 0, yaw: -1.2, pitch: -0.42 }, { p: 0.1, yaw: -1.2, pitch: -0.42 }, { p: 0.2, yaw: 0 }],
     start(c) {
       c.drive.running = true; c.drive.v = 7;
       c.ui.caption('Wheelchair bay with tie-downs, next to the door', 'car');

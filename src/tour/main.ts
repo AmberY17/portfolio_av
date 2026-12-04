@@ -39,6 +39,7 @@ class Tour {
   car!: LandingCar;
   rt: Runtime | null = null;
   pod: Promise<Cabin> | null = null;
+  private hapticAt = -1e9;
   private last = performance.now();
   reduced = prefersReducedMotion();
   touch = isTouch();
@@ -113,7 +114,14 @@ class Tour {
       requestAnimationFrame(() => (this.el.sr.textContent = text));
     },
     orb: (on) => (this.orbOn = on),
-    haptic: () => { try { navigator.vibrate?.([25, 60, 25]); } catch { /* not allowed */ } },
+    haptic: () => {
+      try { navigator.vibrate?.([25, 60, 25]); } catch { /* not allowed */ }
+      // the same signal for eyes: cabin lights blink twice and the status line pulses
+      this.hapticAt = performance.now();
+      this.el.status.classList.remove('buzz');
+      void this.el.status.offsetWidth;
+      this.el.status.classList.add('buzz');
+    },
   };
 
   async start() {
@@ -553,7 +561,9 @@ class Tour {
     const night = this.sky.state.night;
     rt.cabin.glows.forEach((m, k) => {
       const base = 0.45 + night * 0.9;
-      const pulse = k === 1 && this.orbOn ? 1 + Math.sin(rt.ctx.t * 9) * 0.6 : 1;
+      const hp = (performance.now() - this.hapticAt) / 1000;
+      const buzz = hp < 1.1 ? 1 + 1.6 * Math.max(0, Math.sin(hp * Math.PI * 3.6)) : 1;
+      const pulse = (k === 1 && this.orbOn ? 1 + Math.sin(rt.ctx.t * 9) * 0.6 : 1) * buzz;
       m.color.setRGB(1 * base * pulse, 0.7 * base * pulse, 0.36 * base * pulse);
     });
 

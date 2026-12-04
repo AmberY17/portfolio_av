@@ -175,3 +175,8 @@ Passive extras that are not clickable and not counted:
 - [x] GitHub repo `AmberY17/portfolio_av`.
 - [x] Vercel project `portfolio_av`. Branch preview: portfolioav-git-m1-amberyang.vercel.app.
 - [ ] Verdict on the M1 preview: look and pacing.
+
+## M2 status (rides 2–6)
+- Done: coloured scenery; Blender cabins for rides 2–6 with baked AO (tools/blender/cablib.py + cabins.py); ride 6 outer body for the ending; the billboard as a real sign in the world; ride 4 opens with a look at the wheelchair bay; ride 6's haptic arrival also blinks the cabin lights and pulses the status line.
+- Next: check ride 2's ramp moment from the seat, ride 3's lane-change caption, ride 5's hard stop and lunch slide; a mobile pass over all six cabins; then M3.
+
