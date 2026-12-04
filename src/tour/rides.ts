@@ -1,7 +1,7 @@
 // Ride scripts: scene, cabin, scroll beats (zooms, looks) and road events.
 import * as THREE from 'three';
 import { World, type SceneSpec, type Hold, type Drive } from './world';
-import { loadPod, greybox, type Cabin } from './cabins';
+import { loadCabin, loadPod, type Cabin } from './cabins';
 import { rides as content } from '../content/site';
 import { dog, type Eggs } from './eggs';
 import { kitGeometry } from './geo';
@@ -176,8 +176,8 @@ export const RIDES: RideDef[] = [
   {
     vh: 360,
     scene: base('suburb', 22, { roadHalf: 4.6, lane: 2.0, gaps: [[40, 52]], crossings: [46] }),
-    cabin: () => greybox(2),
-    looks: [{ p: 0, yaw: -0.95, pitch: -0.05 }, { p: 0.12, yaw: -0.95, pitch: -0.05 }, { p: 0.22, yaw: 0 }],
+    cabin: () => loadCabin('2', { yaw: Math.PI, pitch: -0.2 }),
+    looks: [{ p: 0, yaw: 0.95, pitch: -0.12 }, { p: 0.12, yaw: 0.95, pitch: -0.12 }, { p: 0.22, yaw: 0 }],
     start(c) {
       c.world.follower = true;
       c.drive.running = false;
@@ -231,7 +231,7 @@ export const RIDES: RideDef[] = [
   {
     vh: 360,
     scene: base('forest', 33, { roadHalf: 7.2, lane: 5.4, tunnel: [150, 260] }),
-    cabin: () => greybox(3),
+    cabin: () => loadCabin('3', { pitch: 0.02 }),
     start(c) {
       c.drive.cruise = 12; c.drive.v = 12; c.drive.running = true;
       const truck = c.world.car(55, 5.4, '#c9c0b4', 'truck');
@@ -259,7 +259,7 @@ export const RIDES: RideDef[] = [
   {
     vh: 360,
     scene: base('coast', 44, { roadHalf: 4.2, lane: 1.9, path: [{ len: 46, k: 0 }, { len: (Math.PI / 2) * 12, k: -1 / 12 }] }),
-    cabin: () => greybox(4),
+    cabin: () => loadCabin('4', { pitch: -0.22 }),
     start(c) {
       c.drive.running = true; c.drive.v = 7;
       c.ui.caption('Wheelchair bay with tie-downs, next to the door', 'car');
@@ -275,7 +275,7 @@ export const RIDES: RideDef[] = [
   {
     vh: 360,
     scene: base('bridge', 55, { roadHalf: 5.4, lane: 1.8 }),
-    cabin: () => greybox(5),
+    cabin: () => loadCabin('5', { yaw: -Math.PI / 2, pitch: -0.25 }),
     start(c) {
       c.drive.running = true; c.drive.v = 9;
       const lead = c.world.car(26, 1.8, '#243B4A');
@@ -299,7 +299,7 @@ export const RIDES: RideDef[] = [
   {
     vh: 460,
     scene: base('downtown', 66, { roadHalf: 7, lane: 1.8, crossings: [], bannerAt: 34 }),
-    cabin: () => greybox(6),
+    cabin: () => loadCabin('6', { pitch: -0.2 }),
     looks: [{ p: 0.04, yaw: 0 }, { p: 0.13, yaw: -0.95, pitch: 0.42 }, { p: 0.28, yaw: -0.95, pitch: 0.42 }, { p: 0.36, yaw: 0 }],
     start(c) {
       c.drive.running = true; c.drive.v = 9;

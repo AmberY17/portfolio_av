@@ -6,3 +6,4 @@ dist/
 tools/out/
 .DS_Store
 .plans/*.png
+__pycache__/

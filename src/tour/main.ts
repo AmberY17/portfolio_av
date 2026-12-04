@@ -364,6 +364,8 @@ class Tour {
     const def = RIDES[i];
     const world = new World(def.scene);
     const cabin = i === 0 ? await this.pod! : await def.cabin();
+    cabin.act?.('reset', 0);
+    void RIDES[i + 1]?.cabin(); // warm the next cabin while this ride plays
     this.vehicle.add(cabin.group);
     this.scene.add(world.root);
     const ctx: Ctx = { world, drive: world.drive, cabin, ui: this.ui, eggs: this.eggs, p: 0, t: 0 };
