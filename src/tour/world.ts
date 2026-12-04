@@ -226,11 +226,11 @@ function buildChunk(spec: SceneSpec, path: Path, i: number): THREE.Group {
   } else if (bridge) {
     for (const sd of [-1, 1]) {
       ribbon(b, path, s0, s1, sd * RH, sd * (RH + 1.6), 0.15, 0.15, walk);
-      ribbon(b, path, s0, s1, sd * (RH + 1.6), sd * (RH + 1.6), 0.15, 1.2, GREY.bld[1]);
-      ribbon(b, path, s0, s1, -RH - 1.6, RH + 1.6, -0.6, -0.6, GREY.dark);
+      ribbon(b, path, s0, s1, sd * (RH + 1.6), sd * (RH + 1.6), 0.15, 1.2, grey ? GREY.bld[1] : '#d6cbbb');
+      ribbon(b, path, s0, s1, -RH - 1.6, RH + 1.6, -0.6, -0.6, grey ? GREY.dark : '#7a6f66');
     }
   } else if (kind === 'bridge') {
-    for (const sd of [-1, 1]) ribbon(b, path, s0, s1, sd * RH, sd * 40, 0.02, 0.02, GREY.ground);
+    for (const sd of [-1, 1]) ribbon(b, path, s0, s1, sd * RH, sd * 40, 0.02, 0.02, grey ? GREY.ground : '#7f9a55');
   }
 
   // --- markings
@@ -371,8 +371,8 @@ function buildChunk(spec: SceneSpec, path: Path, i: number): THREE.Group {
       for (const d of [-RH, RH]) for (let s = s0; s < s1; s += 4) b.box(mat(0, 0.4, 0, 0, 0.12, 0.8, 0.12), '#bdb7ad', path.frame(s, d));
       if (tunnel && s1 > tunnel[0] && s0 < tunnel[1]) {
         const a = Math.max(s0, tunnel[0]), e = Math.min(s1, tunnel[1]);
-        for (const sd of sides) ribbon(b, path, a, e, sd * (RH + 0.5), sd * (RH + 0.5), 0, 6.5, GREY.bld[2]);
-        ribbon(b, path, a, e, -RH - 0.5, RH + 0.5, 6.5, 6.5, GREY.bld[1]);
+        for (const sd of sides) ribbon(b, path, a, e, sd * (RH + 0.5), sd * (RH + 0.5), 0, 6.5, grey ? GREY.bld[2] : '#b8ab9a');
+        ribbon(b, path, a, e, -RH - 0.5, RH + 0.5, 6.5, 6.5, grey ? GREY.bld[1] : '#a89c8c');
         ribbon(b, path, a, e, -RH - 1, RH + 1, 8.5, 8.5, grey ? GREY.tree : '#5e8a40');
         for (let s = Math.ceil(a / 12) * 12; s < e; s += 12) glow.box(mat(0, 6.3, 0, 0, 0.3, 0.08, 1.6), '#ffd9a0', path.frame(s, 0));
       }
@@ -380,8 +380,8 @@ function buildChunk(spec: SceneSpec, path: Path, i: number): THREE.Group {
     if (bridge) {
       for (const tw of [120, 330]) {
         if (tw < s0 || tw >= s1) continue;
-        for (const sd of sides) b.box(mat(0, 18, 0, 0, 1.6, 40, 2.2), GREY.bld[0], path.frame(tw, sd * (RH + 2.6), -2));
-        b.box(mat(0, 34, 0, 0, 2 * RH + 7, 1.6, 2), GREY.bld[0], path.frame(tw, 0, 0));
+        for (const sd of sides) b.box(mat(0, 18, 0, 0, 1.6, 40, 2.2), grey ? GREY.bld[0] : '#b9573b', path.frame(tw, sd * (RH + 2.6), -2));
+        b.box(mat(0, 34, 0, 0, 2 * RH + 7, 1.6, 2), grey ? GREY.bld[0] : '#b9573b', path.frame(tw, 0, 0));
       }
       for (let s = s0; s < s1; s += 6) {
         const tw = s < 225 ? 120 : 330;
@@ -396,7 +396,7 @@ function buildChunk(spec: SceneSpec, path: Path, i: number): THREE.Group {
     for (let k = 0; k < 2; k++) {
       const sd = kind === 'downtown' ? 1 : r.chance(0.5) ? 1 : -1;
       const P = path.frame(s0 + r.range(0, CHUNK), sd * r.range(60, 160), -1);
-      if (r.chance(0.5)) b.box(mat(0, 0.8, 0, r.range(0, 3), 3, 1.6, 9), GREY.bld[r.int(0, 3)], P);
+      if (r.chance(0.5)) b.box(mat(0, 0.8, 0, r.range(0, 3), 3, 1.6, 9), grey ? GREY.bld[r.int(0, 3)] : r.pick(['#e8e0d4', '#c96f4e', '#4f6a7a']), P);
       else { b.box(mat(0, 14, 0, 0, 1.4, 28, 1.4), '#c9a988', P); b.box(mat(0, 27, 5, 0, 1, 1, 14), '#c9a988', P); }
     }
   }
@@ -511,7 +511,7 @@ export class World {
       this.root.add(this.water);
       if (spec.kind === 'bridge') {
         // approach ground before the bridge starts
-        const land = new THREE.Mesh(new THREE.PlaneGeometry(200, 120).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: GREY.ground, roughness: 1 }));
+        const land = new THREE.Mesh(new THREE.PlaneGeometry(200, 120).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: spec.grey ? GREY.ground : '#7f9a55', roughness: 1 }));
         land.position.set(0, 0.0, 30);
         this.root.add(land);
       }

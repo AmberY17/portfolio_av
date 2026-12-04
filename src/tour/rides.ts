@@ -128,7 +128,7 @@ function voiceStart(c: Ctx, then: () => void) {
 }
 
 const base = (kind: SceneSpec['kind'], seed: number, extra: Partial<SceneSpec> = {}): SceneSpec => ({
-  kind, grey: true, seed, path: [], lane: 1.7, roadHalf: 5.5, gaps: [], crossings: [], intersections: [], ...extra,
+  kind, grey: false, seed, path: [], lane: 1.7, roadHalf: 5.5, gaps: [], crossings: [], intersections: [], ...extra,
 });
 
 // ------------------------------------------------------------------ the six rides
