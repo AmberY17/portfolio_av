@@ -97,10 +97,11 @@ export class LandingCar {
   private bookR = new THREE.Group();
   private sweep = new THREE.Group();
   private sweepMats: THREE.Material[] = [];
+  private glass: THREE.MeshPhysicalMaterial[] = [];
 
   constructor() {
     const own = (clip: THREE.Plane[]) => (m: THREE.Material) => {
-      if (m.name.startsWith('glass')) return glassFor(clip);
+      if (m.name.startsWith('glass')) { const g = glassFor(clip); this.glass.push(g); return g; }
       const c = m.clone();
       c.clippingPlanes = clip;
       return c;
@@ -137,12 +138,15 @@ export class LandingCar {
   private buildDriver() {
     const d = this.driver;
     d.position.copy(HIP);
-    d.add(cloneWithMaterials('drv_body', (m) => m));
-    this.head = wrap(cloneWithMaterials('drv_head', (m) => m), B(0, -0.05, 0.62));
+    // a light top, so the rider reads against the dark cabin and the tinted glass
+    const top = new THREE.MeshStandardMaterial({ color: '#E9C89A', roughness: 0.8 });
+    const outfit = (m: THREE.Material) => (m.name.replace(/\.\d+$/, '') === 'top' ? top : m);
+    d.add(cloneWithMaterials('drv_body', outfit));
+    this.head = wrap(cloneWithMaterials('drv_head', outfit), B(0, -0.05, 0.62));
     d.add(this.head);
     for (const side of [-1, 1]) {
-      const up = wrap(cloneWithMaterials('drv_upper', (m) => m), new THREE.Vector3());
-      const fore = wrap(cloneWithMaterials('drv_fore', (m) => m), new THREE.Vector3());
+      const up = wrap(cloneWithMaterials('drv_upper', outfit), new THREE.Vector3());
+      const fore = wrap(cloneWithMaterials('drv_fore', outfit), new THREE.Vector3());
       d.add(up, fore);
       this.arms.push({ up, fore, sh: B(side * 0.2, -0.05, 0.5), side });
     }
@@ -235,6 +239,11 @@ export class LandingCar {
     this.bookL.rotation.y = lerp(Math.PI - 0.03, 0.28, open);
     this.bookR.rotation.y = lerp(0, -0.28, open);
     this.head.rotation.x = -0.3 * read;
+  }
+
+  /** Clear the tinted glass (0 = tinted, 1 = nearly clear) as the camera comes up to the window. */
+  clearGlass(v: number) {
+    for (const g of this.glass) g.opacity = 0.55 - 0.45 * v;
   }
 
   /** Hide the car once the camera is inside the cabin model. */

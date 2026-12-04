@@ -1,5 +1,5 @@
 // Easter eggs: clickable things in and around the car. Each one glows on hover (on touch screens it
-// glows once when it first appears), counts toward "Found n/11", and some open a small panel.
+// glows once when it first appears), counts toward "Found n/10", and some open a small panel.
 // Content comes from `eggs` in src/content/site.ts (placeholders until Amber sends her notes).
 import * as THREE from 'three';
 import type { Cabin } from './cabins';
@@ -8,19 +8,17 @@ import type { Drive } from './world';
 import type { Sound } from './audio';
 import { eggs as notes, rides as content } from '../content/site';
 
-export const EGG_IDS = ['window', 'pullover', 'dog', 'keychain', 'wave', 'sundial', 'fog', 'book', 'drink', 'radio', 'glovebox'] as const;
+export const EGG_IDS = ['window', 'pullover', 'dog', 'keychain', 'wave', 'fog', 'book', 'drink', 'radio', 'glovebox'] as const;
 export type EggId = (typeof EGG_IDS)[number];
 const LABEL: Record<EggId, string> = {
   window: 'Window switch', pullover: '“Pull over” button', dog: 'The dog in the car ahead', keychain: 'Keychain',
-  wave: 'The pedestrian', sundial: 'Sun dial', fog: 'Fogged window', book: 'Door pocket', drink: 'Cup holder',
+  wave: 'The pedestrian', fog: 'Fogged window', book: 'Door pocket', drink: 'Cup holder',
   radio: 'Radio', glovebox: 'Glovebox',
 };
 
 export interface EggHost {
   ui: UI;
   sound: Sound;
-  /** Set the time of day; returns the hour now shown. */
-  cycleHour(): number;
   /** Pause the tour while a panel is open; returns a function that restores it. */
   hold(): () => void;
   touch: boolean;
@@ -98,7 +96,7 @@ export class Eggs {
     this.found.add(id);
     try { localStorage.setItem(STORE, JSON.stringify([...this.found])); } catch { /* private mode */ }
     this.count(true);
-    if (this.found.size === EGG_IDS.length) this.host.ui.caption('You found all 11. Thanks for poking around!', 'car');
+    if (this.found.size === EGG_IDS.length) this.host.ui.caption(`You found all ${EGG_IDS.length}. Thanks for poking around!`, 'car');
   }
 
   private count(bump = false) {
@@ -281,53 +279,42 @@ export function cabinEggs(i: number, cab: Cabin, eggs: Eggs, host: EggHost) {
   const root = new THREE.Group();
   root.name = 'eggs';
   g.add(root);
-  const ride = content[i];
 
-  // ---- window: rolls down; road and wind sound come in
+  // ---- a window pane next to the rider: fogged in ride 3, rolls down in ride 4
   const P = L.pane;
   const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(P.y0 + 0.005));
-  let pane: THREE.Object3D;
-  const extraPanes: THREE.Object3D[] = [];
-  const podGlass = i === 0 ? g.getObjectByName('glass_side-1') as THREE.Mesh | undefined : undefined;
-  if (podGlass) {
-    const m = (podGlass.userData.base ??= podGlass.material) as THREE.MeshPhysicalMaterial;
-    const mat = m.clone();
-    mat.opacity = 0.24;
-    mat.clippingPlanes = [clip];
-    podGlass.material = mat;
-    podGlass.position.y = podGlass.userData.y0 ??= podGlass.position.y;
-    pane = podGlass;
-  } else {
-    const pg = new THREE.Group();
+  let pane: THREE.Group | null = null;
+  let winT = 0, winTo = 0;
+  if (i === 2 || i === 3) {
+    pane = new THREE.Group();
     const w = P.z1 - P.z0, h = P.y1 - P.y0;
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshPhysicalMaterial({
       color: '#cfe0e6', roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [clip],
     }));
     glass.rotation.y = Math.PI / 2;
     glass.renderOrder = 5;
-    pg.add(glass);
+    pane.add(glass);
     const seal = box(0.025, 0.022, w, M('#2b2b2b', 0.7), 0, h / 2 - 0.011, 0);
     (seal.material as THREE.Material).clippingPlanes = [clip];
-    pg.add(seal);
-    pg.position.set(P.x, (P.y0 + P.y1) / 2, (P.z0 + P.z1) / 2);
-    root.add(pg);
-    pane = pg;
+    pane.add(seal);
+    pane.position.set(P.x, (P.y0 + P.y1) / 2, (P.z0 + P.z1) / 2);
+    root.add(pane);
   }
-  const paneY = pane.position.y;
-  const extraY = extraPanes.map((o) => o.position.y);
-  let winT = 0, winTo = 0;
-  const sw = switchProp(Math.abs(L.sw[0]) > 0.6);
-  sw.g.position.set(...L.sw);
-  root.add(sw.g);
-  eggs.add('window', [sw.g], () => {
-    winTo = winTo ? 0 : 1;
-    eggs.mark('window');
-    host.ui.caption(winTo ? (host.sound.on ? 'Window down. Fresh air.' : 'Window down. Turn the sound on to hear the road.') : 'Window up.', 'car');
-  }, { glow: sw.glow });
+  const paneY = pane?.position.y ?? 0;
+  if (i === 3) {
+    const sw = switchProp(Math.abs(L.sw[0]) > 0.6);
+    sw.g.position.set(...L.sw);
+    root.add(sw.g);
+    eggs.add('window', [sw.g], () => {
+      winTo = winTo ? 0 : 1;
+      eggs.mark('window');
+      host.ui.caption(winTo ? (host.sound.on ? 'Window down. Sea air.' : 'Window down. Turn the sound on to hear the road.') : 'Window up.', 'car');
+    }, { glow: sw.glow });
+  }
 
   // ---- fog on the window (ride 3), drawn with a finger or the cursor
   let fog: Fog | null = null;
-  if (i === 2) {
+  if (i === 2 && pane) {
     const w = P.z1 - P.z0, h = P.y1 - P.y0;
     fog = new Fog(w / h);
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({
@@ -341,31 +328,34 @@ export function cabinEggs(i: number, cab: Cabin, eggs: Eggs, host: EggHost) {
     eggs.add('fog', [plane], () => {}, { draw: (uv, first) => { f.draw(uv, first); eggs.mark('fog'); } });
   }
 
-  // ---- radio: every ride
-  const rd = radioProp();
-  rd.g.position.set(...L.radio);
-  rd.g.rotation.y = L.radioRy ?? 0;
-  root.add(rd.g);
-  const radioPanel = () => {
-    const songs = notes.songs.map((s) => `<li><b>${esc(s.title)}</b> <span>${esc(s.artist)}</span>${s.url ? ` <a href="${esc(s.url)}" target="_blank" rel="noopener">Listen</a>` : ''}</li>`).join('');
-    eggs.open('radio', 'Radio', `<p>${host.sound.radio ? 'Playing a little tune your browser makes as it goes.' : 'The radio is off.'}</p>
-      <p class="egg-sub">Amber’s favourites</p><ol class="egg-list">${songs}</ol>
-      <button type="button" class="egg-btn" data-radio>${host.sound.radio ? 'Turn the radio off' : 'Turn the radio on'}</button>`);
-    document.querySelector<HTMLButtonElement>('#egg [data-radio]')!.addEventListener('click', () => {
-      setRadio(!host.sound.radio);
+  // ---- radio (ride 3, the long highway cruise)
+  let rd: ReturnType<typeof radioProp> | null = null;
+  if (i === 2) {
+    const r = (rd = radioProp());
+    r.g.position.set(...L.radio);
+    r.g.rotation.y = L.radioRy ?? 0;
+    root.add(r.g);
+    const radioPanel = () => {
+      const songs = notes.songs.map((s) => `<li><b>${esc(s.title)}</b> <span>${esc(s.artist)}</span>${s.url ? ` <a href="${esc(s.url)}" target="_blank" rel="noopener">Listen</a>` : ''}</li>`).join('');
+      eggs.open('radio', 'Radio', `<p>${host.sound.radio ? 'Playing a little tune your browser makes as it goes.' : 'The radio is off.'}</p>
+        <p class="egg-sub">Amber’s favourites</p><ol class="egg-list">${songs}</ol>
+        <button type="button" class="egg-btn" data-radio>${host.sound.radio ? 'Turn the radio off' : 'Turn the radio on'}</button>`);
+      document.querySelector<HTMLButtonElement>('#egg [data-radio]')!.addEventListener('click', () => {
+        setRadio(!host.sound.radio);
+        radioPanel();
+      });
+    };
+    const setRadio = (on: boolean) => {
+      if (on && !host.sound.on) host.sound.set(true);
+      host.sound.setRadio(on);
+      document.dispatchEvent(new CustomEvent('av-sound'));
+    };
+    eggs.add('radio', [r.g], () => {
+      if (!host.sound.radio) setRadio(true);
+      eggs.mark('radio');
       radioPanel();
-    });
-  };
-  const setRadio = (on: boolean) => {
-    if (on && !host.sound.on) host.sound.set(true);
-    host.sound.setRadio(on);
-    document.dispatchEvent(new CustomEvent('av-sound'));
-  };
-  eggs.add('radio', [rd.g], () => {
-    if (!host.sound.radio) setRadio(true);
-    eggs.mark('radio');
-    radioPanel();
-  }, { glow: rd.glow });
+    }, { glow: r.glow });
+  }
 
   // ---- one more per ride
   let extra: ((dt: number, drive: Drive, t: number) => void) | null = null;
@@ -425,33 +415,6 @@ export function cabinEggs(i: number, cab: Cabin, eggs: Eggs, host: EggHost) {
       const items = content.map((r) => `<li><b>${esc(r.company)}</b> <span>${esc(notes.souvenirs[r.id] ?? '')}</span></li>`).join('');
       eggs.open('keychain', 'Keychain', `<p>One souvenir from every stop.</p><ul class="egg-list">${items}</ul>`);
     }, { glow: [metal, ...charms] });
-  } else if (i === 2) {
-    // sun dial under the front roof bar: turns the time of day
-    const d = new THREE.Group();
-    d.position.set(-0.66, 1.54, -0.5);
-    root.add(d);
-    const face = M('#F1E4D1', 0.5), gn = M('#E4572E', 0.4);
-    d.add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.012, 32), face));
-    for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * Math.PI * 2;
-      const tick = box(0.004, 0.003, 0.016, M('#7A4E3A'), Math.sin(a) * 0.066, -0.007, Math.cos(a) * 0.066);
-      tick.rotation.y = a;
-      d.add(tick);
-    }
-    const hand = new THREE.Group();
-    hand.position.y = -0.008;
-    const tri = box(0.008, 0.03, 0.06, gn, 0, -0.012, 0.024);
-    hand.add(tri);
-    d.add(hand);
-    let spin = 0;
-    extra = (dt) => { hand.rotation.y += (spin - hand.rotation.y) * Math.min(1, dt * 5); };
-    eggs.add('sundial', [d], () => {
-      const h = host.cycleHour();
-      spin -= Math.PI / 2;
-      eggs.mark('sundial');
-      const name = h < 10 ? 'Morning' : h < 15 ? 'Noon' : h < 19 ? 'Golden hour' : 'Night';
-      host.ui.caption(`${name}. Turn the dial again for the next time of day.`, 'car');
-    }, { glow: [face, gn] });
   } else if (i === 3) {
     // door pocket with the book from the landing
     const pk = new THREE.Group();
@@ -521,14 +484,12 @@ export function cabinEggs(i: number, cab: Cabin, eggs: Eggs, host: EggHost) {
 
   eggs.tick((dt, drive, t) => {
     winT += (winTo - winT) * Math.min(1, dt * 1.6);
-    pane.position.y = paneY - winT * (P.y1 - P.y0 - 0.02);
-    extraPanes.forEach((o, k) => (o.position.y = extraY[k] - winT * (P.y1 - P.y0 - 0.02)));
+    if (pane) pane.position.y = paneY - winT * (P.y1 - P.y0 - 0.02);
     host.sound.update(drive.v, winT);
     fog?.update(dt);
-    rd.screen.material.color.set(host.sound.radio ? '#ffcf8a' : '#3a3026');
+    rd?.screen.material.color.set(host.sound.radio ? '#ffcf8a' : '#3a3026');
     extra?.(dt, drive, t);
   });
-  void ride;
 }
 
 // ------------------------------------------------------------------ the dog in the car ahead (ride 1)

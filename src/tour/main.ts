@@ -14,7 +14,7 @@ import { easeInOut, easeOut, range, clamp, lerp, damp, prefersReducedMotion, isT
 
 const LAND = 100; // landing section (fly-in from the side view into the POV)
 const END = 130;  // after the last ride (getting out + the end card)
-const RIDE_SECS = [15, 9, 9, 9, 9, 13]; // driving time per ride, not counting reading holds
+const RIDE_SECS = [32, 18, 18, 18, 18, 24]; // seconds per ride; the tour stops while a card is zoomed in
 const LAND_SECS = 3.4, END_SECS = 5;
 const DEG = Math.PI / 180;
 
@@ -57,7 +57,6 @@ class Tour {
   y = 0;
   ySm = 0;
   paused = false;
-  hoverCard = false;
   pending: { y: number; rebuild: boolean } | null = null;
   userYaw = 0;
   userPitch = 0;
@@ -75,14 +74,16 @@ class Tour {
   eggs!: Eggs;
   eggHost!: EggHost;
   hour = localHour();
-  peekOn = false;   // the visitor clicked the info object: zoom back in and wait
-  peekV = 0;
+  focusOn = false;   // the visitor clicked the info object: zoomed in, tour stopped
+  focusV = 0;
+  private focusWas = false;
+  private readOnce = (() => { try { return localStorage.getItem('av-read') === '1'; } catch { return false; } })();
   private ndcV = new THREE.Vector2();
 
   el = {
     screens: [] as HTMLElement[], status: $('#status'), statusTxt: $('#status .txt'), banner: $('#banner'),
     hero: $('#hero'), route: [] as HTMLButtonElement[], fill: $('.route-fill'), hint: $('#hint'),
-    ctl: $('#ctl'), play: $<HTMLButtonElement>('#play'), next: $<HTMLButtonElement>('#next'), nextLbl: $('#next .lbl'), read: $('#next .read span'),
+    ctl: $('#ctl'), play: $<HTMLButtonElement>('#play'), next: $<HTMLButtonElement>('#next'), nextLbl: $('#next .lbl'),
     captions: $('#captions'), sr: $('#sr'), lids: $('#lids'), lidT: $('.lid--top'), lidB: $('.lid--bot'),
     veil: $('#veil'), veilBar: $('.veil-bar span'), end: $('#end'), again: $('#again'), track: $('#track'),
     sound: $<HTMLButtonElement>('#sound'),
@@ -135,14 +136,6 @@ class Tour {
     this.progress(0.15);
     this.eggHost = {
       ui: this.ui, sound: this.sound, touch: this.touch,
-      cycleHour: () => {
-        const hs = [8, 12.5, 17.8, 21.5];
-        const k = hs.findIndex((h) => h > this.hour + 0.01);
-        this.hour = hs[k < 0 ? 0 : k];
-        this.sky.set(this.hour, r);
-        this.environment();
-        return this.hour;
-      },
       hold: () => { const was = this.paused; this.setPaused(true); return () => this.setPaused(was); },
     };
     this.eggs = new Eggs(this.eggHost);
@@ -180,13 +173,13 @@ class Tour {
   }
 
   private wire() {
-    this.el.play.addEventListener('click', () => this.setPaused(!this.paused));
+    this.el.play.addEventListener('click', () => this.togglePlay());
     this.el.next.addEventListener('click', () => this.next());
     this.el.route.forEach((b, i) => b.addEventListener('click', () => this.go(this.starts[i] + 1, true)));
     this.el.again.addEventListener('click', () => { this.landingT = 0; this.landingFast = false; this.go(0, true); });
     addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.code === 'Space') { e.preventDefault(); this.setPaused(!this.paused); }
+      if (e.code === 'Space') { e.preventDefault(); this.togglePlay(); }
       else if (e.key === 'ArrowRight') this.next();
       else if (e.key === 'ArrowLeft') this.prev();
     });
@@ -219,8 +212,10 @@ class Tour {
       if (!this.dragging) {
         if (e.pointerType !== 'mouse') return;
         const hit = this.inside() ? this.eggs.pick(this.toNdc(e), this.camera) : null;
-        this.eggs.setHover(hit?.s ?? null);
-        gl.classList.toggle('point', !!hit || this.overCard(e));
+        const over = !this.focusOn && this.overCard(e);
+        this.eggs.setHover(this.focusOn ? null : hit?.s ?? null);
+        gl.classList.toggle('point', over || (!!hit && !this.focusOn));
+        if (this.rt) this.el.screens[this.rt.i].classList.toggle('hover', over);
         return;
       }
       const k = 2.4 / Math.max(innerWidth, innerHeight);
@@ -243,12 +238,7 @@ class Tour {
     gl.addEventListener('pointerleave', () => { if (!this.dragging) { this.eggs.setHover(null); gl.classList.remove('point'); } });
     this.el.sound.addEventListener('click', () => { this.sound.set(!this.sound.on); this.syncSound(); });
     document.addEventListener('av-sound', () => this.syncSound());
-    addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.peekOn) this.peekOn = false; });
-    // reading holds wait while the pointer rests on the card
-    addEventListener('pointermove', (e) => {
-      const r = this.rt ? this.el.screens[this.rt.i].getBoundingClientRect() : null;
-      this.hoverCard = !!r && e.pointerType === 'mouse' && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
-    });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.focusOn && !this.eggs.isOpen) this.setFocus(false); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.renderer.setAnimationLoop(null);
       else { this.last = performance.now(); this.renderer.setAnimationLoop(() => this.frame()); }
@@ -267,11 +257,28 @@ class Tour {
 
   private click(e: PointerEvent) {
     if (this.eggs.isOpen) { this.eggs.closePanel(); return; }
+    // zoomed in on the card: a click outside it zooms back out
+    if (this.focusOn) { if (!this.overCard(e)) this.setFocus(false); return; }
     const hit = this.inside() ? this.eggs.pick(this.toNdc(e), this.camera) : null;
     if (hit && !hit.s.draw) { hit.s.hit(hit.hit); return; }
-    // the info object: zoom back in to read it again; another click zooms out
-    if (this.peekOn) { this.peekOn = false; return; }
-    if (this.overCard(e) && this.zoomAt(clamp((this.y - this.starts[this.cur]) / RIDES[this.cur].vh, 0, 1)).z < 0.5) this.peekOn = true;
+    if (this.overCard(e)) this.setFocus(true);
+  }
+
+  /** Zoom in on the ride's info object (the tour stops) or back out (it carries on as it was). */
+  private setFocus(on: boolean, paused?: boolean) {
+    if (on === this.focusOn) { if (paused !== undefined) this.setPaused(paused); return; }
+    this.focusOn = on;
+    if (on) {
+      this.focusWas = this.paused;
+      this.setPaused(true);
+      if (!this.readOnce) { this.readOnce = true; try { localStorage.setItem('av-read', '1'); } catch { /* private mode */ } }
+    } else this.setPaused(paused ?? this.focusWas);
+  }
+
+  /** The play/pause button: while zoomed in, it zooms out and plays. */
+  private togglePlay() {
+    if (this.focusOn) this.setFocus(false, false);
+    else this.setPaused(!this.paused);
   }
 
   private syncSound() {
@@ -292,14 +299,12 @@ class Tour {
   }
 
   private next() {
-    if (this.peekOn) { this.peekOn = false; return; }
+    if (this.focusOn) this.setFocus(false, false);
     if (this.y < LAND) {
       if (this.landingT < this.car.duration) this.landingFast = true;
       else this.go(LAND + 1, true);
       return;
     }
-    const z = this.readingZoom(this.y);
-    if (z) { this.y = this.starts[this.cur] + z.c * RIDES[this.cur].vh; return; }
     this.go(this.cur < RIDES.length - 1 ? this.starts[this.cur + 1] + 1 : this.endStart, this.cur === RIDES.length - 1 ? false : true);
   }
 
@@ -310,30 +315,12 @@ class Tour {
     else this.go(this.starts[this.cur - 1] + 1, true);
   }
 
-  /** The zoom whose reading hold contains timeline position y, if any. */
-  private readingZoom(y: number) {
-    if (y < LAND || y >= this.endStart) return null;
-    const i = this.rideAt(y), def = RIDES[i];
-    const p = (y - this.starts[i]) / def.vh;
-    return def.zooms.find((z) => p >= z.b && p < z.c) ?? null;
-  }
-
-  private readSecs(i: number, page = 1) {
-    const el = this.el.screens[i];
-    const pg = el.querySelector<HTMLElement>(`.page[data-page="${page}"]`) ?? el;
-    const words = (pg.textContent ?? '').trim().split(/\s+/).length;
-    return clamp(words / 3.2, 5, 11);
-  }
-
   /** Timeline speed (units per second) at position y. */
   private speed(y: number) {
     if (y < LAND) return this.landingT < this.car.duration + 0.8 ? 0 : LAND / LAND_SECS;
     if (y >= this.endStart) return END / END_SECS;
-    const i = this.rideAt(y), def = RIDES[i];
-    const z = this.readingZoom(y);
-    if (z) return ((z.c - z.b) * def.vh) / this.readSecs(i, z.page ?? (i === 0 ? 1 : 0));
-    const held = def.zooms.reduce((a, q) => a + (q.c - q.b), 0);
-    return (def.vh * (1 - held)) / RIDE_SECS[i];
+    const i = this.rideAt(y);
+    return RIDES[i].vh / RIDE_SECS[i];
   }
 
   // ---------------------------------------------------------------- layout
@@ -372,8 +359,8 @@ class Tour {
       this.vehicle.remove(this.rt.cabin.group);
     }
     this.eggs.reset();
-    this.peekOn = false;
-    this.peekV = 0;
+    if (this.focusOn) this.setFocus(false);
+    this.focusV = 0;
     const def = RIDES[i];
     const world = new World(def.scene);
     const cabin = i === 0 ? await this.pod! : await def.cabin();
@@ -474,8 +461,7 @@ class Tour {
     const dt = Math.min(0.05, (now - this.last) / 1000) * this.debugTs;
     this.last = now;
     const busy = this.blink.phase !== 'idle' || this.building;
-    const waiting = (this.hoverCard && !!this.readingZoom(this.y)) || this.peekOn;
-    if (!this.paused && !busy && !waiting) this.y = Math.min(this.total, this.y + this.speed(this.y) * dt);
+    if (!this.paused && !busy) this.y = Math.min(this.total, this.y + this.speed(this.y) * dt);
     const y = this.y;
     this.ySm = y;
     const sdt = this.paused ? 0 : dt;
@@ -509,7 +495,7 @@ class Tour {
     rt.world.update(sdt, this.sky.state.night);
     rt.cabin.update?.(sdt, drive, rt.ctx.t);
     this.eggs.update(dt, drive, rt.ctx.t);
-    this.peekV = damp(this.peekV, this.peekOn ? 1 : 0, 4, dt);
+    this.focusV = damp(this.focusV, this.focusOn ? 1 : 0, 4, dt);
     const pose = rt.world.path.at(drive.s, drive.d);
     this.vehicle.position.set(pose.x, 0, pose.z);
     this.vehicle.rotation.y = pose.h + drive.yaw();
@@ -546,14 +532,11 @@ class Tour {
     return { yaw: l.yaw, pitch: l.pitch ?? 0 };
   }
 
-  private zoomAt(p: number) {
-    let z = 0, page = RIDES[this.cur].zooms[0]?.page ?? 0;
-    for (const zm of RIDES[this.cur].zooms) {
-      if (p >= zm.a) page = zm.page ?? page;
-      const v = p < zm.a ? 0 : p < zm.b ? easeInOut(range(p, zm.a, zm.b)) : p < zm.c ? 1 : 1 - easeInOut(range(p, zm.c, zm.d));
-      z = Math.max(z, v);
-    }
-    return { z, page };
+  /** Which page of the ride's card shows at progress p (ride 1 starts with the intro). */
+  private pageAt(p: number) {
+    let page = 0;
+    for (const pg of RIDES[this.cur].pages ?? []) if (p >= pg.p) page = pg.page;
+    return page;
   }
 
   /** Camera pose that frames a quad (in vehicle space). */
@@ -579,7 +562,7 @@ class Tour {
     this.headZ = damp(this.headZ, this.reduced ? 0 : clamp(drive.a * 0.006, -0.06, 0.02), 5, dt);
     const bob = this.reduced ? 0 : Math.sin(rt.ctx.t * 11) * 0.0012 * clamp(drive.v / 9);
     const pos = cab.eye.clone().add(this.tmpV.set(0, bob, this.headZ));
-    const zNow = Math.max(this.zoomAt(p).z, this.peekV);
+    const zNow = this.focusV;
     if (!this.dragging && (zNow > 0.01 || performance.now() - this.lastLook > 6000)) {
       this.userYaw = damp(this.userYaw, 0, 2.5, dt);
       this.userPitch = damp(this.userPitch, 0, 2.5, dt);
@@ -587,8 +570,8 @@ class Tour {
     const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(cab.pitch + L.pitch + this.headPitch + this.userPitch, cab.yaw + L.yaw + this.userYaw, 0, 'YXZ'));
     let fov = this.povFov;
 
-    const zp = this.zoomAt(p), page = zp.page;
-    const z = Math.max(zp.z, easeInOut(this.peekV));
+    const page = this.pageAt(p);
+    const z = easeInOut(this.focusV);
     if (z > 0) {
       const f = this.fit(cab.screen, this.camera.aspect < 0.85 ? 0.9 : 0.8, 0.045);
       pos.lerp(f.pos, z);
@@ -613,11 +596,14 @@ class Tour {
       const dist = cam.aspect >= 1 ? clamp(Math.max(3.3 / (tanV * cam.aspect), 1.9 / tanV), 8, 12) : clamp(2.7 / (tanV * cam.aspect), 6.5, 8.6);
       const P0 = new THREE.Vector3(-dist, 1.35, -0.25);
       const aim0 = new THREE.Vector3(0, cam.aspect >= 1 ? 1.45 : 1.8, -0.25);
-      const W = new THREE.Vector3(-1.9, cab.eye.y + 0.05, cab.eye.z - 0.2);
+      // come up to the driver's window from a little above, looking down at the rider and the book
+      // (at head height the door hides everything below the shoulders)
+      const W = new THREE.Vector3(-1.75, cab.eye.y + 0.32, cab.eye.z - 0.15);
+      const read = cab.eye.clone().add(new THREE.Vector3(0, -0.38, -0.12));
       if (land < 0.64) {
         const a = easeInOut(range(land, 0, 0.64));
         const P = P0.clone().lerp(W, a);
-        const aim = aim0.clone().lerp(cab.eye, a);
+        const aim = aim0.clone().lerp(read, a);
         quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(P, aim, new THREE.Vector3(0, 1, 0)));
         pos.copy(P);
         inside = false;
@@ -626,6 +612,7 @@ class Tour {
         quat.copy(left.slerp(quat, easeInOut(range(land, 0.7, 1))));
       }
       fov = lerp(this.landFov, this.povFov, easeInOut(range(land, 0.25, 0.64)));
+      this.car.clearGlass(easeInOut(range(land, 0.2, 0.55)));
       this.landBlink = clamp(1 - Math.abs(land - 0.64) / 0.07);
     } else this.landBlink = 0;
     this.car.inside(inside);
@@ -674,7 +661,7 @@ class Tour {
     el.style.visibility = 'visible';
   }
 
-  private domState = { hero: -1, label: '', reading: false, end: false, fill: -1, readFill: -1 };
+  private domState = { hero: -1, label: '', end: false, fill: -1, invite: false };
 
   private dom(rt: Runtime, _p: number, zoom: number, land: number, y: number) {
     const inside = rt.cabin.group.visible;
@@ -690,16 +677,13 @@ class Tour {
     const s = this.domState;
     const hero = rt.i === 0 ? 1 - range(y, 3, 40) : 0;
     if (Math.abs(hero - s.hero) > 0.005) { s.hero = hero; this.el.hero.style.opacity = String(hero); this.el.hero.style.visibility = hero > 0 ? 'visible' : 'hidden'; }
-    const zr = this.readingZoom(y);
     const last = RIDES.length - 1;
-    const label = y < LAND ? 'Skip intro' : zr || this.peekOn ? 'Continue' : y >= this.endStart ? 'Finish' : rt.i < last ? 'Next stop' : 'Finish';
+    const label = y < LAND ? 'Skip intro' : y >= this.endStart ? 'Finish' : rt.i < last ? 'Next stop' : 'Finish';
     if (label !== s.label) { s.label = label; this.el.nextLbl.textContent = label; }
-    if (!!zr !== s.reading) { s.reading = !!zr; this.el.next.classList.toggle('reading', !!zr); }
-    if (zr) {
-      const pr = (y - this.starts[rt.i]) / RIDES[rt.i].vh;
-      const f = range(pr, zr.b, zr.c);
-      if (Math.abs(f - s.readFill) > 0.004) { s.readFill = f; this.el.read.style.transform = `scaleX(${f})`; }
-    }
+    // until the visitor has opened a card once, the card pulses softly to say it can be clicked
+    const invite = !this.readOnce && !this.focusOn && y >= LAND && zoom < 0.05;
+    if (invite !== s.invite) { s.invite = invite; this.el.screens.forEach((el) => el.classList.toggle('invite', invite)); }
+    scr.classList.toggle('zoomed', zoom > 0.5);
     const end = rt.i === RIDES.length - 1 && y > this.endStart + 8;
     this.eggs.show(y >= LAND && !end);
     this.eggs.syncKeys(rt.i);

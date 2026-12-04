@@ -14,9 +14,10 @@ Replaces amberyang.me once Amber approves the new site.
 ## 2. Experience at a glance
 
 - Format: a tour in first-person view (POV) that **plays on its own** from start to end (changed from scroll-driven after Amber's review). One rider takes six rides, one for each internship, in chronological order. Scrolling does nothing; a hint says so if the user tries.
-- Target length: about **2 minutes**. The landing lasts about 7 s and can be skipped. Each ride drives for 9–15 s, then holds on the info card for a reading time set by its word count (5–11 s). The hold does not end while the pointer is over the card.
+- Target length: about **2 minutes**. The landing lasts about 7 s and can be skipped. Each ride lasts 18–32 s. The camera never zooms on its own, so road events (turns, stops, lane changes) stay in view.
 - Name, role and a **"Minimal version"** link are visible from the first frame.
-- Controls: a pill at the bottom with **Pause/Play** and **Next** (its label changes: Skip intro, Continue, Next stop, Finish). Keys: Space pauses, Left and Right arrows move between stops. **Drag** the view to look around; the view returns forward when a card zooms in or after 6 s without input. With reduced motion set, the tour starts paused.
+- **Cards:** click (or tap) a ride's info object to zoom in on it; the tour stops. Click outside it, press Play or press Esc to zoom out; the tour carries on. Until the visitor has opened a card once, the card pulses softly; it also shows a ring on hover. A caption in ride 1 says so.
+- Controls: a pill at the bottom with **Pause/Play**, **Sound** and **Next** (its label changes: Skip intro, Next stop, Finish). Keys: Space pauses, Left and Right arrows move between stops. **Drag** the view to look around; the view returns forward when a card is zoomed in or after 6 s without input. With reduced motion set, the tour starts paused.
 - A blink to black between rides.
 - A **route bar** at the top shows six stops. It shows progress, and a click jumps to a ride. It also serves as navigation for keyboard and screen-reader users.
 
@@ -28,7 +29,7 @@ Replaces amberyang.me once Amber approves the new site.
 4. Scrolling moves the camera to the driver's window. A blink (the same motif as between rides) carries it into the driver's seat. The view turns forward, and ride 1 starts.
 
 - Plays on its own in about 7 s; Next ("Skip intro") skips it.
-- Built: the car and the pod are Blender models (`tools/blender/kit.py`). The parts fly out one by one; then a glowing frame sweeps from front to back, and the sedan becomes the pod behind it (clipping planes).
+- Built: the car and the pod are Blender models (`tools/blender/kit.py`). The landing pod has an open cabin (the body dips to the floor, with door panels), so the rider is visible as the camera comes up to the window; the rider wears a light top so they read against the dark cabin. The parts fly out one by one; then a glowing frame sweeps from front to back, and the sedan becomes the pod behind it (clipping planes).
 
 ## 4. Rides
 
@@ -89,12 +90,11 @@ All content lives in **one data file**. The tour, the receipt and the minimal pa
 - A small **"Found n/10" counter** tracks progress.
 - Easter eggs never block the tour. Opening one pauses it.
 - **Built** (`src/tour/eggs.ts`), with placeholder text in `eggs` in `src/content/site.ts` until Amber sends her notes. Text in [brackets] shows on the site as it is.
-  - The counter shows "Found n/11" and is saved in the browser (localStorage).
+  - The counter shows "Found n/10" and is saved in the browser (localStorage).
   - Keyboard: Tab reveals one button per easter egg in the current ride.
   - A tip caption in ride 1 says that things in the car are clickable.
-  - Clicking the info object zooms back in to it; Continue, a second click or Esc zooms out.
   - Sound: a speaker button in the control pill. All sound is generated in the browser (road and wind noise, a soft radio tune), so there are no audio files or licences.
-- Changes from the table below: the window switch and the radio are in every ride. The dog is in the car waiting ahead at the red light: its head is out of the window, and it wiggles and shows a heart. The pedestrian stops on the far sidewalk after crossing, so the rider, who faces backward, sees her. The sun dial is on the left roof rail. The seat pocket is a door pocket.
+- Changes from the table below: each easter egg appears in one ride only. The window rolls down in ride 4 (sea air), and the radio is in ride 3. The sun dial was removed (Amber's call), so there are 10. The dog is in the car waiting ahead at the red light: its head is out of the window, and it wiggles and shows a heart. The pedestrian stops on the far sidewalk after crossing, so the rider, who faces backward, sees her. The seat pocket is a door pocket.
 
 | Easter egg | Ride | What happens |
 |---|---|---|

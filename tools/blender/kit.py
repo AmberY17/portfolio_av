@@ -496,10 +496,17 @@ def landing():
     join('L_sedan', sed)
 
     pod = v_pod('pd')
-    drop = [p for p in pod if p.name.split('.')[0] in ('pd_t', 'pd_h', 'pd_c')]
+    drop = [p for p in pod if p.name.split('.')[0] in ('pd_t', 'pd_h', 'pd_c', 'pd_body')]
     pod = [p for p in pod if p not in drop]
     for p in drop:
         bpy.data.objects.remove(p, do_unlink=True)
+    # an open cabin, so the rider is not inside a solid block: the body dips to the floor between
+    # the dash and the back block, and door panels close the sides
+    pod.append(prism('pd_tub', [(1.86, 0.24), (1.92, 0.55), (1.88, 0.9), (1.7, 1.06), (1.0, 1.06), (1.0, 0.42),
+                                (-0.9, 0.42), (-0.9, 1.06), (-1.7, 1.06), (-1.88, 0.9), (-1.92, 0.55), (-1.86, 0.24)],
+                     1.9, 'paint', bevel=0.17, seg=4, arches=[(1.38, 0.36, 0.44), (-1.38, 0.36, 0.44)]))
+    for s in (-1, 1):
+        pod.append(rbox('pd_door', (0.07, 1.96, 0.8), (s * 0.925, 0.05, 0.67), 'paint', bevel=0.03, seg=2))
     pod.append(rbox('pd_shelf', (1.6, 0.32, 0.05), (0, 1.0, 0.92), 'paint2', bevel=0.02, seg=2))
     pod.append(rbox('pd_status', (0.5, 0.02, 0.1), (0, 1.12, 0.99), 'lamp', bevel=0.008, seg=1))
     pod.append(rbox('pd_back', (1.6, 0.5, 0.5), (0, -1.15, 0.55), 'paint2', bevel=0.08, seg=2))

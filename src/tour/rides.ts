@@ -6,6 +6,7 @@ import { rides as content } from '../content/site';
 import { dog, type Eggs } from './eggs';
 import { kitGeometry } from './geo';
 import { MATS } from './world';
+import { isTouch } from './util';
 
 export interface UI {
   status(text: string, tone?: 'calm' | 'alert' | 'info'): void;
@@ -17,14 +18,14 @@ export interface UI {
 
 export interface Ctx { world: World; drive: Drive; cabin: Cabin; ui: UI; eggs: Eggs; p: number; t: number }
 
-export interface Zoom { a: number; b: number; c: number; d: number; page?: number }
 export interface Look { p: number; yaw: number; pitch?: number }
 
 export interface RideDef {
   vh: number;
   scene: SceneSpec;
   cabin: () => Promise<Cabin> | Cabin;
-  zooms: Zoom[];
+  /** Card pages by progress (ride 1 shows the intro first). */
+  pages?: { p: number; page: number }[];
   looks?: Look[];
   /** Called once when the ride becomes visible; returns the per-frame event updater. */
   start(c: Ctx): (dt: number, c: Ctx) => void;
@@ -130,8 +131,6 @@ const base = (kind: SceneSpec['kind'], seed: number, extra: Partial<SceneSpec> =
   kind, grey: true, seed, path: [], lane: 1.7, roadHalf: 5.5, gaps: [], crossings: [], intersections: [], ...extra,
 });
 
-const ZOOM: Zoom = { a: 0.3, b: 0.42, c: 0.78, d: 0.88 };
-
 // ------------------------------------------------------------------ the six rides
 export const RIDES: RideDef[] = [
   // 1 — Reebee: front row, tablet, city market street, red light, voice command
@@ -141,7 +140,7 @@ export const RIDES: RideDef[] = [
       grey: false, roadHalf: 5.6, lane: 1.75, path: [], gaps: [[50, 78]], crossings: [57], intersections: [58], clear: [-16, 16],
     }),
     cabin: () => loadPod(),
-    zooms: [{ a: 0.05, b: 0.13, c: 0.2, d: 0.27, page: 0 }, { a: 0.44, b: 0.53, c: 0.8, d: 0.9, page: 1 }],
+    pages: [{ p: 0, page: 0 }, { p: 0.3, page: 1 }],
     start(c) {
       c.drive.d = c.drive.dTarget = 4.45;   // parked at the curb for the landing
       c.drive.running = false;
@@ -168,7 +167,7 @@ export const RIDES: RideDef[] = [
         }
         voice?.(dt, c);
         light(dt, c);
-        if (!tip && c.p > 0.34) { tip = true; c.ui.caption('Tip: some things in the car are clickable.', 'car'); }
+        if (!tip && c.p > 0.07) { tip = true; c.ui.caption(`Tip: ${isTouch() ? 'tap' : 'click'} the tablet to read it. Other things in the car are clickable too.`, 'car'); }
         if (!announced && c.drive.s > 90) { announced = true; c.ui.status(`Arriving at ${stopName(0)} soon`, 'calm'); }
       };
     },
@@ -178,7 +177,6 @@ export const RIDES: RideDef[] = [
     vh: 360,
     scene: base('suburb', 22, { roadHalf: 4.6, lane: 2.0, gaps: [[40, 52]], crossings: [46] }),
     cabin: () => greybox(2),
-    zooms: [ZOOM],
     looks: [{ p: 0, yaw: -0.95, pitch: -0.05 }, { p: 0.12, yaw: -0.95, pitch: -0.05 }, { p: 0.22, yaw: 0 }],
     start(c) {
       c.world.follower = true;
@@ -234,7 +232,6 @@ export const RIDES: RideDef[] = [
     vh: 360,
     scene: base('forest', 33, { roadHalf: 7.2, lane: 5.4, tunnel: [150, 260] }),
     cabin: () => greybox(3),
-    zooms: [ZOOM],
     start(c) {
       c.drive.cruise = 12; c.drive.v = 12; c.drive.running = true;
       const truck = c.world.car(55, 5.4, '#c9c0b4', 'truck');
@@ -263,7 +260,6 @@ export const RIDES: RideDef[] = [
     vh: 360,
     scene: base('coast', 44, { roadHalf: 4.2, lane: 1.9, path: [{ len: 46, k: 0 }, { len: (Math.PI / 2) * 12, k: -1 / 12 }] }),
     cabin: () => greybox(4),
-    zooms: [ZOOM],
     start(c) {
       c.drive.running = true; c.drive.v = 7;
       c.ui.caption('Wheelchair bay with tie-downs, next to the door', 'car');
@@ -280,7 +276,6 @@ export const RIDES: RideDef[] = [
     vh: 360,
     scene: base('bridge', 55, { roadHalf: 5.4, lane: 1.8 }),
     cabin: () => greybox(5),
-    zooms: [ZOOM],
     start(c) {
       c.drive.running = true; c.drive.v = 9;
       const lead = c.world.car(26, 1.8, '#243B4A');
@@ -305,7 +300,6 @@ export const RIDES: RideDef[] = [
     vh: 460,
     scene: base('downtown', 66, { roadHalf: 7, lane: 1.8, crossings: [], bannerAt: 34 }),
     cabin: () => greybox(6),
-    zooms: [{ a: 0.4, b: 0.5, c: 0.72, d: 0.8 }],
     looks: [{ p: 0.04, yaw: 0 }, { p: 0.13, yaw: -0.95, pitch: 0.42 }, { p: 0.28, yaw: -0.95, pitch: 0.42 }, { p: 0.36, yaw: 0 }],
     start(c) {
       c.drive.running = true; c.drive.v = 9;
